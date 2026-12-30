@@ -1,4 +1,5 @@
 import abc
+import math
 import time
 
 from Constants import Constants as c
@@ -10,6 +11,14 @@ class CommsError(Exception):
 
 class CommsTimeout(CommsError):
     """The robot didn't acknowledge a command in time."""
+
+
+def jog_seconds(steps, steps_per_sec, accel):
+    """How long a ramped move takes: up to speed, cruise, back down."""
+    steps = abs(steps)
+    if steps < steps_per_sec ** 2 / accel:  # never reaches full speed
+        return 2 * math.sqrt(steps / accel)
+    return steps / steps_per_sec + steps_per_sec / accel
 
 
 class CommsBase(abc.ABC):
@@ -24,10 +33,26 @@ class CommsBase(abc.ABC):
         (None = wait forever). _read_ack() must return periodically (e.g. ""
         on a read timeout) for the deadline to be checked.
         """
-        command = f"{steps1} {steps2} {interval}\n"
+        self._command(f"{steps1} {steps2} {interval}\n", timeout)
+
+    def jog(self, steps: int, steps_per_sec: int, accel: int, timeout: float | None = None,
+            should_stop=lambda: False) -> None:
+        """Turn motor 1 with speed ramps. When should_stop() turns true the
+        motor is told to slow down and stop early."""
+        self._command(f"J {steps} {steps_per_sec} {accel}\n", timeout, should_stop)
+
+    def release(self, timeout: float | None = None) -> None:
+        """Switch the motors off so they turn freely."""
+        self._command("R\n", timeout)
+
+    def _command(self, command, timeout, should_stop=lambda: False):
         self._transmit(command)
+        stop_sent = False
         deadline = None if timeout is None else time.monotonic() + timeout
         while self._read_ack() != c.ACK_TOKEN:
+            if not stop_sent and should_stop():
+                self._transmit("S\n")
+                stop_sent = True
             if deadline is not None and time.monotonic() > deadline:
                 raise CommsTimeout(f"No '{c.ACK_TOKEN}' from the robot within {timeout:.1f}s of sending '{command.strip()}'.")
 

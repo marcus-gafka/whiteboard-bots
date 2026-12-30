@@ -4,7 +4,6 @@
 // state isn't built yet; the main area just says "No robot connected".
 let run = null;          // last /api/run status
 let pollTimer = 0;
-const ACTIVE = new Set(["connecting", "running", "paused", "stopping"]);
 
 async function init() {
   const q = new URLSearchParams(location.search);
@@ -20,13 +19,8 @@ async function init() {
 }
 
 async function loadPorts() {
-  try {
-    const prev = $("port").value;
-    const ports = await api("GET", "/api/ports");
-    $("port").innerHTML = ports.map(p =>
-      `<option value="${p.device}">${p.device === "simulated" ? p.description : `${p.device} — ${p.description}`}</option>`).join("");
-    if (ports.some(p => p.device === prev)) $("port").value = prev;
-  } catch (e) { showError(e.message, "runError"); }
+  try { await fillPortSelect($("port")); }
+  catch (e) { showError(e.message, "runError"); }
   renderRun();
 }
 $("refreshPorts").onclick = loadPorts;

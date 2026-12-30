@@ -65,6 +65,16 @@ async function fillRobotSelect(sel, selectName) {
   if (robots.some(r => r.name === selectName)) sel.value = selectName;
 }
 
+// Running the robot (live and gearbox pages).
+const ACTIVE = new Set(["connecting", "running", "paused", "stopping"]);
+async function fillPortSelect(sel) {
+  const prev = sel.value;
+  const ports = await api("GET", "/api/ports");
+  sel.innerHTML = ports.map(p =>
+    `<option value="${p.device}">${p.device === "simulated" ? p.description : `${p.device} — ${p.description}`}</option>`).join("");
+  if (ports.some(p => p.device === prev)) sel.value = prev;
+}
+
 // ---------------------------------------------------------------- drawing
 // A y-up view of `bounds` [x0, y0, x1, y1] (any units). Content goes in `g`,
 // which is flipped; text must go on `svg` at (x, -y) so it isn't mirrored.

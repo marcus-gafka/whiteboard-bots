@@ -12,7 +12,7 @@ acknowledged move, so after a stop or error the caller can tell the robot is
 import threading
 import time
 
-from comms.CommsBase import CommsError, CommsTimeout
+from comms.CommsBase import CommsError, CommsTimeout, jog_seconds
 
 ACTIVE_STATES = {"connecting", "running", "paused", "stopping"}
 
@@ -57,15 +57,24 @@ class RobotRunner:
         cleared on success instead of recorded)."""
         if len(commands) != len(angles):
             raise ValueError("commands and angles must be the same length")
+        self._launch(self._draw, (list(commands), list(angles), robot_name, ends_at_home),
+                     len(commands), open_comms, meta)
+
+    def start_oscillation(self, steps, steps_per_sec, accel, cycles, open_comms, meta=None):
+        """Turn motor 1 forward then back by `steps`, `cycles` times. Unlike a
+        drawing, this can be stopped in the middle of a move."""
+        self._launch(self._oscillate, (steps, steps_per_sec, accel, cycles), 2 * cycles, open_comms, meta)
+
+    def _launch(self, job, args, total, open_comms, meta):
         with self._lock:
             if self._status["state"] in ACTIVE_STATES:
                 raise RunnerBusy("The robot is already running.")
             self._pause.clear()
             self._stop.clear()
-            self._status = {"state": "connecting", "index": 0, "total": len(commands),
+            self._status = {"state": "connecting", "index": 0, "total": total,
                             "error": None, "meta": dict(meta or {})}
             self._thread = threading.Thread(
-                target=self._run, args=(list(commands), list(angles), open_comms, robot_name, ends_at_home),
+                target=self._run, args=(job, args, open_comms),
                 name="robot-runner", daemon=True)
             self._thread.start()
 
@@ -82,8 +91,8 @@ class RobotRunner:
                 self._status["state"] = "running"
 
     def stop(self):
-        """Stops after the move in progress finishes (the protocol has no
-        mid-move abort)."""
+        """Drawings stop after the move in progress finishes; a gearbox test
+        slows down and stops right away."""
         with self._lock:
             if self._status["state"] in ACTIVE_STATES:
                 self._stop.set()
@@ -107,7 +116,7 @@ class RobotRunner:
         with self._lock:
             self._status.update(kw)
 
-    def _run(self, commands, angles, open_comms, robot_name, ends_at_home):
+    def _run(self, job, args, open_comms):
         comms = None
         try:
             comms = open_comms()
@@ -117,19 +126,7 @@ class RobotRunner:
                 return
             self._set(state="running")
 
-            for i, (s1, s2, interval) in enumerate(commands):
-                while self._pause.is_set() and not self._stop.is_set():
-                    time.sleep(0.05)
-                if self._stop.is_set():
-                    self._set(state="stopped")
-                    return
-                comms.send_steps(s1, s2, interval, timeout=interval / 1000 + self.ACK_MARGIN_S)
-                with self._lock:
-                    self._status["index"] = i + 1
-                    last = i == len(commands) - 1
-                    self._position = None if (ends_at_home and last) else (robot_name, *angles[i])
-
-            self._set(state="done")
+            self._set(state="done" if job(comms, *args) else "stopped")
         except CommsTimeout as e:
             self._set(state="error", error=f"{e} Check the robot, then return it home or confirm its position.")
         except CommsError as e:
@@ -142,3 +139,35 @@ class RobotRunner:
                     comms.close()
                 except Exception:
                     pass
+
+    def _may_continue(self):
+        """Waits out a pause; False once the run should stop."""
+        while self._pause.is_set() and not self._stop.is_set():
+            time.sleep(0.05)
+        return not self._stop.is_set()
+
+    # Jobs return True when they finished, False when they were stopped.
+    def _draw(self, comms, commands, angles, robot_name, ends_at_home):
+        for i, (s1, s2, interval) in enumerate(commands):
+            if not self._may_continue():
+                return False
+            comms.send_steps(s1, s2, interval, timeout=interval / 1000 + self.ACK_MARGIN_S)
+            with self._lock:
+                self._status["index"] = i + 1
+                last = i == len(commands) - 1
+                self._position = None if (ends_at_home and last) else (robot_name, *angles[i])
+        return True
+
+    def _oscillate(self, comms, steps, steps_per_sec, accel, cycles):
+        # Answered at once, so a missing or wrong firmware shows up before any motion.
+        comms.release(timeout=self.ACK_MARGIN_S)
+        timeout = jog_seconds(steps, steps_per_sec, accel) * 1.1 + self.ACK_MARGIN_S
+        for i in range(2 * cycles):
+            if not self._may_continue():
+                break
+            comms.jog(-steps if i % 2 else steps, steps_per_sec, accel, timeout, self._stop.is_set)
+            if self._stop.is_set():
+                break
+            self._set(index=i + 1)
+        comms.release(timeout=self.ACK_MARGIN_S)
+        return not self._stop.is_set()

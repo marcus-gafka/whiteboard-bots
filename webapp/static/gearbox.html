@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gearbox test · Whiteboard Bots</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>Whiteboard Bots</h1>
+    <nav class="steps">
+      <a href="/">1 · Trajectory generator</a>
+      <a href="/preview">2 · Robot preview</a>
+      <a href="/live">3 · Live</a>
+      <a href="/gearbox" aria-current="page">Gearbox test</a>
+    </nav>
+
+    <label class="field">Port
+      <div class="row">
+        <select id="port"></select>
+        <button id="refreshPorts" title="Rescan serial ports" aria-label="Rescan serial ports">↻</button>
+      </div>
+    </label>
+    <label class="field">Spool turns each way
+      <input id="revs" type="number" min="0.1" max="200" step="any" value="20">
+    </label>
+    <label class="field">Spool speed (RPM)
+      <input id="rpm" type="number" min="0.1" step="any" value="20">
+    </label>
+    <label class="field">Back-and-forth cycles
+      <input id="cycles" type="number" min="1" max="1000" step="1" value="5">
+    </label>
+    <label class="field">Microstepping <span class="hint">Must match the jumpers under the motor driver</span>
+      <select id="microsteps">
+        <option value="1">Full step</option><option value="2">1/2</option><option value="4">1/4</option>
+        <option value="8">1/8</option><option value="16" selected>1/16</option><option value="32">1/32</option>
+      </select>
+    </label>
+
+    <div id="error" class="error" hidden></div>
+    <div class="row">
+      <button id="start" class="primary grow">Start</button>
+      <button id="stop" class="grow" hidden>Stop</button>
+    </div>
+    <p class="note">Take the cable off the spool first. Stop slows the motor down right away; for an emergency, cut the motor supply.</p>
+  </aside>
+
+  <main>
+    <div class="stage"><p class="empty" id="state">Ready</p></div>
+    <div class="bar"><div id="bar"></div></div>
+  </main>
+</div>
+<script src="/static/common.js"></script>
+<script src="/static/gearbox.js"></script>
+</body>
+</html>

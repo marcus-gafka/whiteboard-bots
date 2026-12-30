@@ -1,10 +1,7 @@
 """FastAPI backend for the whiteboard-bot web UI.
 
-Run from the repo root:
-    .venv/bin/uvicorn webapp.server:app --reload
-then open http://127.0.0.1:8000
-
-The web app is the only front end. Three pages, one per workflow step:
+Started by app.py. The web app is the only front end. Three pages, one per
+workflow step, plus a gearbox test (/gearbox) for bringing up the hardware:
 
 1. Trajectory generator (/): load a DXF, order its pieces (auto, or manual
    with cuts and flips) and save the ordered path as a trajectory, kept in
@@ -29,13 +26,13 @@ from typing import Literal
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from serial.tools import list_ports as serial_list_ports
 
 from Constants import Constants as c
 from comms.SerialComms import SerialComms
 from comms.SimulatedComms import SimulatedComms
-from core import pipeline
+from core import gearbox, pipeline
 from core import trajectory_store as store
 from core.runner import RobotRunner, RunnerBusy
 from paths import ManualOrder as manual_order
@@ -64,6 +61,7 @@ def _error_handler(status, message=None):
 app.add_exception_handler(pipeline.PipelineError, _error_handler(400))
 app.add_exception_handler(manual_order.ManualOrderError, _error_handler(400))
 app.add_exception_handler(store.TrajectoryNotFound, _error_handler(404, "Trajectory not found."))
+app.add_exception_handler(gearbox.GearboxError, _error_handler(400))
 app.add_exception_handler(RunnerBusy, _error_handler(409))
 
 
@@ -350,10 +348,10 @@ SIMULATED_PORT = "simulated"
 RUNNER = RobotRunner()
 
 
-def _open_comms(port, baud):
+def _open_comms(port, baud, **options):
     if port == SIMULATED_PORT:
         return SimulatedComms
-    return lambda: SerialComms(port, baud)
+    return lambda: SerialComms(port, baud, **options)
 
 
 @app.get("/api/ports")
@@ -439,6 +437,22 @@ def run_mark_home():
     return RUNNER.status()
 
 
+class GearboxRequest(PortRequest):
+    spool_revs: float = Field(20, gt=0, le=200)
+    spool_rpm: float = Field(20, gt=0)
+    microsteps: Literal[1, 2, 4, 8, 16, 32] = 16
+    cycles: int = Field(5, ge=1, le=1000)
+
+
+@app.post("/api/gearbox")
+def gearbox_start(req: GearboxRequest):
+    """Spin the spool forward and back. Pause and stop use /api/run/*."""
+    steps, speed, accel = gearbox.oscillation(req.spool_revs, req.spool_rpm, req.microsteps)
+    RUNNER.start_oscillation(steps, speed, accel, req.cycles, _open_comms(req.port, req.baud, read_timeout=0.1),
+                             {"kind": "gearbox", "name": "Gearbox test", "robot": "Spooler", "port": req.port})
+    return RUNNER.status()
+
+
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
@@ -456,6 +470,11 @@ def preview_page():
 @app.get("/live")
 def live_page():
     return FileResponse(os.path.join(STATIC_DIR, "live.html"))
+
+
+@app.get("/gearbox")
+def gearbox_page():
+    return FileResponse(os.path.join(STATIC_DIR, "gearbox.html"))
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

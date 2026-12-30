@@ -1,6 +1,6 @@
 import time
 
-from comms.CommsBase import CommsBase
+from comms.CommsBase import CommsBase, jog_seconds
 from Constants import Constants as c
 
 
@@ -10,11 +10,19 @@ class SimulatedComms(CommsBase):
     serial, so a run behaves exactly like one on hardware."""
 
     def __init__(self):
-        self._pending_ms = 0
+        self._done_at = 0.0
 
     def _transmit(self, command):
-        self._pending_ms = int(command.split()[2])
+        words = command.split()
+        if words[0] == "J":
+            seconds = jog_seconds(*map(int, words[1:]))
+        elif words[0] in ("S", "R"):
+            seconds = 0
+        else:
+            seconds = int(words[2]) / 1000
+        self._done_at = time.monotonic() + seconds
 
     def _read_ack(self):
-        time.sleep(self._pending_ms / 1000)
-        return c.ACK_TOKEN
+        # Wake periodically, like a serial read timeout, so a jog can be stopped.
+        time.sleep(min(0.1, max(0.0, self._done_at - time.monotonic())))
+        return c.ACK_TOKEN if time.monotonic() >= self._done_at else ""
