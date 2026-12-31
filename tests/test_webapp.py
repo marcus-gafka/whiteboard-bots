@@ -277,3 +277,9 @@ def test_jog_then_set_zero():
 def test_jog_leaves_another_robots_position_alone(monkeypatch):
     monkeypatch.setattr(server.RUNNER, "_position", ("TwoLink", 1.0, 2.0))
     assert client.post("/api/run/jog", json={"port": "simulated", "dx": 1, "dy": 0}).status_code == 409
+
+
+def test_an_app_older_than_its_code_says_so(monkeypatch):
+    assert client.get("/api/outdated").json() == {"outdated": False}
+    monkeypatch.setattr(server, "STARTED_WITH", [])
+    assert client.get("/api/outdated").json() == {"outdated": True}

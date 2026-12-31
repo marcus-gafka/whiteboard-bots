@@ -184,3 +184,16 @@ function makeRobot(g, rg, sw) {
   set(rg.home);
   return { set };
 }
+
+// An app started before an update serves the new pages but can't answer them
+// (one from before this check has no /api/outdated at all).
+(async () => {
+  let res;
+  try { res = await fetch("/api/outdated"); } catch { return; }
+  if (res.status !== 404 && !(res.ok && (await res.json()).outdated)) return;
+  const box = document.createElement("div");
+  box.className = "error";
+  box.textContent = "Whiteboard Bots was updated while it was running, so some things won't work. Close this window and "
+    + "open the app again. If it was started from a terminal, press Ctrl+C there first.";
+  document.querySelector("aside h1").after(box);
+})();

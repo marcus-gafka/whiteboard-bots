@@ -21,6 +21,7 @@ Drawings being ordered live in memory (a single local user is the expected
 setup); saved trajectories are JSON files in TRAJECTORY_DIR.
 """
 
+import glob
 import os
 import threading
 import uuid
@@ -55,6 +56,24 @@ MAX_DRAWINGS = 16
 MAX_DISPLAY_POINTS = 20000
 
 app = FastAPI(title="Whiteboard Bots")
+
+
+def _code_stamp():
+    """Changes whenever the app's Python code does."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    files = [f for pattern in ("*.py", "[!.]*/*.py") for f in glob.glob(os.path.join(root, pattern))
+             if os.sep + "tests" + os.sep not in f]
+    return sorted((f, os.path.getmtime(f)) for f in files)
+
+
+STARTED_WITH = _code_stamp()
+
+
+@app.get("/api/outdated")
+def outdated():
+    """Whether the code changed since the app started. The pages are read from
+    disk each time, so they could then be newer than the running server."""
+    return {"outdated": _code_stamp() != STARTED_WITH}
 
 
 @app.middleware("http")
