@@ -50,7 +50,7 @@ function renderRun() {
   const notHome = s && !s.at_home && !active;
   $("homeBox").hidden = !notHome;
   if (notHome) $("homeText").textContent =
-    `The pen isn't at home (the last ${s.position_robot} run ${s.state === "done" ? "ended at the drawing's last point" : "didn't finish"}). ` +
+    `The pen isn't at home (${s.meta.kind === "jog" ? "it was jogged and zero hasn't been set" : `the last ${s.position_robot} run ${s.state === "done" ? "ended at the drawing's last point" : "didn't finish"}`}). ` +
     `A new drawing assumes it starts at home.`;
 
   $("runStart").hidden = active;

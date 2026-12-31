@@ -24,7 +24,8 @@ from robots.FiveBar import FiveBar
 from robots.Spooler import Spooler
 from robots.TwoLink import TwoLink
 
-ROBOTS = {cls.name: cls for cls in (FiveBar, Spooler, TwoLink)}
+# Order shown in the web app; the first is the default.
+ROBOTS = {cls.name: cls for cls in (Spooler, FiveBar, TwoLink)}
 
 # Longest per-move pose list sent for display; longer trajectories are
 # sampled with a stride (the drawn path itself is never decimated).
@@ -133,11 +134,14 @@ def parse_points(text):
 # 2. Robot planning
 # ---------------------------------------------------------------------------
 
-def make_robot(name):
+def make_robot(name, spooler_setup=None):
+    """spooler_setup: the Spooler's geometry (None = defaults); other robots
+    have fixed geometry."""
     try:
-        return ROBOTS[name]()
+        cls = ROBOTS[name]
     except KeyError:
         raise PipelineError(f"Unknown robot '{name}'. Choose one of: {', '.join(ROBOTS)}")
+    return cls(spooler_setup) if cls is Spooler else cls()
 
 
 def fit_to_robot(robot, pieces):
@@ -222,10 +226,18 @@ def pose_at(robot, x, y):
 def robot_geometry(robot):
     """Static description of the mechanism for display, in board coordinates:
     the view bounds (the robot's plot bounds), fixed base points, link kind,
-    and the pose at the home position."""
+    and the pose at the home position. The Spooler adds its whiteboard
+    outline, spools and idlers ([x, y, radius])."""
     x0, y0 = robot.apply_inverse_board_offset(robot.MIN_PLOT_X, robot.MIN_PLOT_Y)
     x1, y1 = robot.apply_inverse_board_offset(robot.MAX_PLOT_X, robot.MAX_PLOT_Y)
+    extra = {}
+    if isinstance(robot, Spooler):
+        wx0, wy0, wx1, wy1 = robot.whiteboard
+        extra = {"whiteboard": [*robot.apply_inverse_board_offset(wx0, wy0), *robot.apply_inverse_board_offset(wx1, wy1)],
+                 **{key: [[*robot.apply_inverse_board_offset(x, y), r] for x, y, r in circles]
+                    for key, circles in (("spools", robot.get_spools()), ("idlers", robot.get_idlers()))}}
     return {
+        **extra,
         "bounds": [float(x0), float(y0), float(x1), float(y1)],
         "bases": [list(map(float, robot.apply_inverse_board_offset(*b))) for b in robot.get_bases()],
         "kind": robot.LINK_KIND,

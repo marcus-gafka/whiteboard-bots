@@ -1,5 +1,10 @@
 import time
 
+try:
+    import termios
+except ImportError:  # Windows
+    termios = None
+
 import serial
 
 from comms.CommsBase import CommsBase, CommsError
@@ -19,6 +24,20 @@ class SerialComms(CommsBase):
             self.ser = serial.Serial(port, baud, timeout=read_timeout)
         except serial.SerialException as e:
             raise CommsError(self._explain(e)) from e
+        self._keep_board_running()
+
+    def _keep_board_running(self):
+        """Leave DTR on when the port closes, so the next connection doesn't
+        reset the board. A reset switches the motors off, and the hanging
+        weight could then pull the marker away from where it was."""
+        if termios is None:
+            return
+        try:
+            attrs = termios.tcgetattr(self.ser.fileno())
+            attrs[2] &= ~termios.HUPCL
+            termios.tcsetattr(self.ser.fileno(), termios.TCSANOW, attrs)
+        except termios.error:
+            pass  # not supported by this port: it resets as before
 
     def _explain(self, e):
         msg = str(e)

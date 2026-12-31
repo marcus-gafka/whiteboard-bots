@@ -1,9 +1,10 @@
 """FastAPI backend for the whiteboard-bot web UI.
 
-Started by app.py. The web app is the only front end. Three pages, one per
-workflow step, plus a gearbox test (/gearbox) for bringing up the hardware:
+Started by app.py. The web app is the only front end and opens on the
+robot setup. Setup pages: the Spooler's geometry (/setup), a gearbox test
+(/gearbox) and setting the marker's zero (/zero). Draw pages, one per step:
 
-1. Trajectory generator (/): load a DXF, order its pieces (auto, or manual
+1. Trajectory generator (/generator): load a DXF, order its pieces (auto, or manual
    with cuts and flips) and save the ordered path as a trajectory, kept in
    the DXF's own units so any robot can draw it at its own size.
 2. Robot preview (/preview): pick a saved trajectory (or import a points
@@ -21,10 +22,11 @@ import os
 import threading
 import uuid
 from collections import OrderedDict
+from dataclasses import asdict
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from serial.tools import list_ports as serial_list_ports
@@ -32,14 +34,16 @@ from serial.tools import list_ports as serial_list_ports
 from Constants import Constants as c
 from comms.SerialComms import SerialComms
 from comms.SimulatedComms import SimulatedComms
-from core import gearbox, pipeline
+from core import gearbox, pipeline, robot_setup
 from core import trajectory_store as store
-from core.runner import RobotRunner, RunnerBusy
+from core.runner import ACTIVE_STATES, RobotRunner, RunnerBusy
 from paths import ManualOrder as manual_order
 from paths import PathOrdering as path_ordering
+from robots.Spooler import SetupError, Spooler, SpoolerSetup
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 TRAJECTORY_DIR = c.TRAJECTORY_FOLDER
+SETUP_FILE = c.SETUP_FILE
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_DRAWINGS = 16
 
@@ -48,6 +52,15 @@ MAX_DRAWINGS = 16
 MAX_DISPLAY_POINTS = 20000
 
 app = FastAPI(title="Whiteboard Bots")
+
+
+@app.middleware("http")
+async def always_revalidate(request, call_next):
+    """Browsers must check for newer pages and scripts, so an update never
+    runs half old, half new files."""
+    response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "no-cache")
+    return response
 
 
 # User-facing errors raised below the HTTP layer, mapped to status codes once
@@ -62,6 +75,7 @@ app.add_exception_handler(pipeline.PipelineError, _error_handler(400))
 app.add_exception_handler(manual_order.ManualOrderError, _error_handler(400))
 app.add_exception_handler(store.TrajectoryNotFound, _error_handler(404, "Trajectory not found."))
 app.add_exception_handler(gearbox.GearboxError, _error_handler(400))
+app.add_exception_handler(SetupError, _error_handler(400))
 app.add_exception_handler(RunnerBusy, _error_handler(409))
 
 
@@ -295,6 +309,10 @@ def delete_trajectory(tid: str):
 # 2. Robot preview: fit a trajectory to a robot and compute its commands
 # ---------------------------------------------------------------------------
 
+def _robot(name):
+    return pipeline.make_robot(name, robot_setup.load(SETUP_FILE))
+
+
 def _board(bot):
     return {"width": bot.DRAWABLE_WIDTH, "height": bot.DRAWABLE_HEIGHT, "start": list(bot.START_XY),
             "robot": pipeline.robot_geometry(bot)}
@@ -302,7 +320,43 @@ def _board(bot):
 
 @app.get("/api/robots")
 def list_robots():
-    return [{"name": name, **_board(cls())} for name, cls in pipeline.ROBOTS.items()]
+    return [{"name": name, **_board(_robot(name))} for name in pipeline.ROBOTS]
+
+
+def _setup_view(setup):
+    bot = Spooler(setup)
+    problems, bad_corners = bot.problems()
+    return {"setup": asdict(setup), "idler_distance": setup.idler_distance,
+            "mount_distance": setup.mount_distance, "full_ratio": setup.full_ratio, "tick_ratio": setup.tick_ratio,
+            "problems": problems, "bad_corners": bad_corners, "board": _board(bot)}
+
+
+@app.get("/api/setup")
+def get_setup():
+    return _setup_view(robot_setup.load(SETUP_FILE))
+
+
+@app.get("/api/setup/defaults")
+def default_setup():
+    return _setup_view(SpoolerSetup())
+
+
+@app.post("/api/setup/check")
+def check_setup(setup: SpoolerSetup):
+    """What a setup would look like, without saving it."""
+    return _setup_view(setup)
+
+
+@app.put("/api/setup")
+def save_setup(setup: SpoolerSetup):
+    # The runner's record of where the pen is only holds for the geometry it
+    # was made with.
+    run = RUNNER.status()
+    if run["state"] in ACTIVE_STATES or not run["at_home"]:
+        raise HTTPException(409, "The robot is running or its pen isn't at home. Finish the run and return the pen "
+                                 "home (on the Live or Set zero page) before changing the setup.")
+    robot_setup.save(SETUP_FILE, setup)
+    return _setup_view(setup)
 
 
 class PlanRequest(BaseModel):
@@ -313,7 +367,7 @@ class PlanRequest(BaseModel):
 def _plan(tid, robot_name, points):
     """Returns (meta, robot, plan)."""
     meta, pieces = store.load(TRAJECTORY_DIR, tid)
-    bot = pipeline.make_robot(robot_name)
+    bot = _robot(robot_name)
     return meta, bot, pipeline.plan(bot, pieces, points)
 
 
@@ -423,11 +477,36 @@ def run_home(req: PortRequest):
     if pos is None:
         raise HTTPException(400, "The pen is already at home.")
     robot_name, t1, t2 = pos
-    bot = pipeline.make_robot(robot_name)
+    bot = _robot(robot_name)
     home = bot.ik(*bot.START_XY)
     command = bot.calc_steps(t1, t2, *home)
     RUNNER.start([command], [home], _open_comms(req.port, req.baud), robot_name,
                  {"kind": "home", "robot": robot_name, "port": req.port}, ends_at_home=True)
+    return RUNNER.status()
+
+
+class JogRequest(PortRequest):
+    dx: float = Field(ge=-2, le=2)
+    dy: float = Field(ge=-2, le=2)
+
+
+@app.post("/api/run/jog")
+def run_jog(req: JogRequest):
+    """Nudge the Spooler's marker by (dx, dy) inches, to bring it to zero.
+
+    Where the marker really is isn't known yet, so every jog uses the motion
+    at zero: always within reach, exactly reversible, and accurate once the
+    marker is close."""
+    if not (req.dx or req.dy):
+        raise HTTPException(400, "Choose a distance to jog.")
+    bot = _robot("Spooler")
+    robot_name, *angles = RUNNER.position() or (bot.name, *bot.ik(*bot.START_XY))
+    if robot_name != bot.name:
+        raise HTTPException(409, f"The {robot_name} isn't at home. Return it home on the Live page before jogging the Spooler.")
+    t1, t2 = angles
+    n1, n2 = (a + d for a, d in zip(angles, bot.jog_angles(req.dx, req.dy)))
+    RUNNER.start([bot.calc_steps(t1, t2, n1, n2)], [(n1, n2)], _open_comms(req.port, req.baud), bot.name,
+                 {"kind": "jog", "name": "Jog", "robot": bot.name, "port": req.port})
     return RUNNER.status()
 
 
@@ -447,7 +526,8 @@ class GearboxRequest(PortRequest):
 @app.post("/api/gearbox")
 def gearbox_start(req: GearboxRequest):
     """Spin the spool forward and back. Pause and stop use /api/run/*."""
-    steps, speed, accel = gearbox.oscillation(req.spool_revs, req.spool_rpm, req.microsteps)
+    steps, speed, accel = gearbox.oscillation(req.spool_revs, req.spool_rpm, req.microsteps,
+                                              robot_setup.load(SETUP_FILE).spool_ratio)
     RUNNER.start_oscillation(steps, speed, accel, req.cycles, _open_comms(req.port, req.baud, read_timeout=0.1),
                              {"kind": "gearbox", "name": "Gearbox test", "robot": "Spooler", "port": req.port})
     return RUNNER.status()
@@ -458,6 +538,11 @@ def gearbox_start(req: GearboxRequest):
 # ---------------------------------------------------------------------------
 
 @app.get("/")
+def first_page():
+    return RedirectResponse("/setup")
+
+
+@app.get("/generator")
 def generator_page():
     return FileResponse(os.path.join(STATIC_DIR, "generator.html"))
 
@@ -470,6 +555,16 @@ def preview_page():
 @app.get("/live")
 def live_page():
     return FileResponse(os.path.join(STATIC_DIR, "live.html"))
+
+
+@app.get("/setup")
+def setup_page():
+    return FileResponse(os.path.join(STATIC_DIR, "setup.html"))
+
+
+@app.get("/zero")
+def zero_page():
+    return FileResponse(os.path.join(STATIC_DIR, "zero.html"))
 
 
 @app.get("/gearbox")

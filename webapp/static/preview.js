@@ -24,7 +24,7 @@ function fillTrajectories(list, selectId) {
     result = null; stop(); setStats([]);
     for (const id of ["player", "download"]) $(id).hidden = true;
     $("stage").innerHTML = `<p class="empty">No saved trajectories yet. Create one in the
-      <a href="/">Trajectory generator</a>, or import a points file.</p>`;
+      <a href="/generator">Trajectory generator</a>, or import a points file.</p>`;
     return;
   }
   selectionChanged();
@@ -83,21 +83,12 @@ async function refresh() {
 }
 
 // ---------------------------------------------------------------- preview
-// View covering the drawable board plus the robot's mechanism (bases, reach).
-function boardBounds(board) {
-  let [x0, y0, x1, y1] = [0, 0, board.width, board.height];
-  const rg = board.robot;
-  const xs = [...rg.bounds.filter((_, i) => i % 2 === 0), ...rg.bases.map(b => b[0])];
-  const ys = [...rg.bounds.filter((_, i) => i % 2 === 1), ...rg.bases.map(b => b[1])];
-  return [Math.min(x0, ...xs), Math.min(y0, ...ys), Math.max(x1, ...xs), Math.max(y1, ...ys)];
-}
-
 function renderPreview() {
   stop();
   const r = result, b = r.board;
   const { svg, g, sw } = makeView(boardBounds(b));
   if (!$("showRobot").checked) svg.classList.add("no-robot");
-  dashedRect(g, [0, 0, b.width, b.height], sw);
+  drawBoard(g, b, sw);
 
   let prev = b.start;
   for (const piece of r.pieces) { connector(g, prev, piece[0], sw); prev = piece[piece.length - 1]; }
@@ -121,9 +112,9 @@ function renderPreview() {
   setStats([
     ["Trajectory", t.name],
     ["Order", MODE_LABELS[t.mode] || t.mode],
-    ["Robot", `${r.robot} (${b.width} × ${b.height} board)`],
+    ["Robot", `${r.robot} (${fmtNum(b.width)} × ${fmtNum(b.height)} drawable)`],
     ["Pieces", r.pieces.length],
-    ["Travel between pieces", travelLength(b.start, r.pieces).toFixed(2)],
+    ["Travel between pieces", fmtNum(travelLength(b.start, r.pieces))],
     ["Points", `${n.toLocaleString()} of ${r.total_points.toLocaleString()}`],
     ["Est. draw time", r.rows.length ? fmtDuration(r.duration_ms) : "—"],
   ]);

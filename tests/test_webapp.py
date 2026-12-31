@@ -40,11 +40,18 @@ def _plan(tid, robot="Spooler", points=None):
 
 
 def test_pages_served():
-    assert "Trajectory Generator" in client.get("/").text
+    assert client.get("/").url.path == "/setup"
+    assert "Trajectory Generator" in client.get("/generator").text
+    assert "Set zero here" in client.get("/zero").text
     assert "Robot Preview" in client.get("/preview").text
     live = client.get("/live").text
     assert "No robot connected" in live and "Send to robot" in live
     assert "Send to robot" not in client.get("/preview").text
+
+
+def test_browsers_revalidate_pages_and_scripts():
+    for url in ("/setup", "/static/common.js"):
+        assert client.get(url).headers["cache-control"] == "no-cache"
 
 
 def test_robots_and_samples_listed():
@@ -231,3 +238,27 @@ def test_run_unknown_trajectory_is_404():
     server.RUNNER.mark_home()
     res = client.post("/api/run", json={"trajectory": "0123456789ab", "robot": "TwoLink", "port": "simulated"})
     assert res.status_code == 404
+
+
+def test_jog_then_set_zero():
+    server.RUNNER.mark_home()
+    jog = {"port": "simulated", "dx": 0.1, "dy": 0}
+    try:
+        assert client.post("/api/run/jog", json=jog).status_code == 200
+        s = _wait_run({"done"})
+        assert s["meta"]["kind"] == "jog" and not s["at_home"]
+        # The opposite jog cancels it.
+        client.post("/api/run/jog", json={**jog, "dx": -0.1})
+        _wait_run({"done"})
+        assert server.RUNNER.position()[1:] == pytest.approx((0, 0), abs=1e-9)
+        assert client.post("/api/run/mark-home").json()["at_home"]
+        assert client.post("/api/run/jog", json={**jog, "dx": 0}).status_code == 400
+        assert client.post("/api/run/jog", json={**jog, "dx": 3}).status_code == 422
+    finally:
+        server.RUNNER.wait(5)
+        server.RUNNER.mark_home()
+
+
+def test_jog_leaves_another_robots_position_alone(monkeypatch):
+    monkeypatch.setattr(server.RUNNER, "_position", ("TwoLink", 1.0, 2.0))
+    assert client.post("/api/run/jog", json={"port": "simulated", "dx": 1, "dy": 0}).status_code == 409

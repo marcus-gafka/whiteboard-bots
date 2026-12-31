@@ -17,9 +17,9 @@ class GearboxError(ValueError):
     """A test that can't be run as asked (message is user-facing)."""
 
 
-def oscillation(spool_revs, spool_rpm, microsteps):
+def oscillation(spool_revs, spool_rpm, microsteps, ratio=GEAR_RATIO):
     """(steps, steps_per_sec, accel) for one stroke of `spool_revs`."""
-    steps_per_spool_rev = MOTOR_STEPS_PER_REV * microsteps * GEAR_RATIO
+    steps_per_spool_rev = MOTOR_STEPS_PER_REV * microsteps * ratio
     speed = round(steps_per_spool_rev * spool_rpm / 60)
     if speed > MAX_STEPS_PER_SEC:
         limit = MAX_STEPS_PER_SEC * 60 / steps_per_spool_rev

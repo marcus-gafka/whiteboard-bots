@@ -4,17 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live · Whiteboard Bots</title>
-<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/app.css?v=9">
 </head>
 <body>
 <div class="app">
   <aside>
     <h1>Whiteboard Bots</h1>
     <nav class="steps">
-      <a href="/">1 · Trajectory generator</a>
-      <a href="/preview">2 · Robot preview</a>
-      <a href="/live" aria-current="page">3 · Live</a>
-      <a href="/gearbox">Gearbox test</a>
+      <div role="group" aria-labelledby="navSetup">
+        <h2 id="navSetup">Setup</h2>
+        <a href="/setup">Robot setup</a>
+        <a href="/gearbox">Gearbox test</a>
+        <a href="/zero">Set zero</a>
+      </div>
+      <div role="group" aria-labelledby="navDraw">
+        <h2 id="navDraw">Draw</h2>
+        <a href="/generator">1 · Trajectory generator</a>
+        <a href="/preview">2 · Robot preview</a>
+        <a href="/live" aria-current="page">3 · Live</a>
+      </div>
     </nav>
 
     <label class="field">Trajectory
@@ -67,7 +75,7 @@
     <div class="stage"><p class="empty">No robot connected</p></div>
   </main>
 </div>
-<script src="/static/common.js"></script>
-<script src="/static/live.js"></script>
+<script src="/static/common.js?v=9"></script>
+<script src="/static/live.js?v=9"></script>
 </body>
 </html>

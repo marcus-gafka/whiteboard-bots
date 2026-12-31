@@ -1,7 +1,7 @@
 # Whiteboard Bots
 
 Turns DXF drawings into stepper-motor trajectories for three drawing robots
-(FiveBar, Spooler, TwoLink). The robots are controlled only through the web app.
+(Spooler, FiveBar, TwoLink). The robots are controlled only through the web app.
 The Spooler is the "Spool Drawer" project: a pen hung from two cable spools. Its
 CAD is in [Onshape](https://cad.onshape.com/documents/a0f8b2d94605e6b5e638534e/w/6cbf2d210ba51717f1379bd4/e/fe78e016740aa415ca81cb47).
 
@@ -18,9 +18,11 @@ python3 -m venv .venv
 .venv/bin/python app.py
 ```
 
-This opens http://127.0.0.1:8000 in the browser. The app has one page per step:
+This opens http://127.0.0.1:8000 in the browser. The app opens on
+**Robot setup**. Its pages are in two groups: **Setup** (Robot setup, Gearbox test, Set zero) and
+**Draw**, with one page per step:
 
-**1 · Trajectory generator** (`/`): upload a DXF (or pick a sample from `.DXFS/`) and press
+**1 · Trajectory generator** (`/generator`): upload a DXF (or pick a sample from `.DXFS/`) and press
 **Load drawing**. Ordering happens in the DXF's own units, with no robot chosen yet, so one
 trajectory can later be drawn by any robot at any size. The pen starts at the drawing's
 bottom-left corner (★), which is where every robot's home lands once the drawing is fitted.
@@ -66,6 +68,43 @@ On the Live page, pick the trajectory, robot and point count, then use **Send to
 - **Linux:** your user needs serial access:
   `sudo usermod -aG dialout $USER`, then log out and back in.
 
+## Robot setup
+
+The **Robot setup** page (`/setup`) holds the Spooler's geometry, in inches. The diagram
+redraws as you type; **Save** writes `robot_setup.json`, which the Preview, Live and Gearbox
+test pages use.
+
+- There are three workspaces, all x right and y up: **board** (origin at the whiteboard's
+  bottom-left corner), **drawing** (the drawable area's bottom-left corner, which is also pen
+  home ★) and **robot** (the axis of the left idler). The page shows the pointer in all three.
+- **Board → Robot** goes to the centre of the top-left idler and **Board → Drawing** to the
+  drawing origin, both from the whiteboard's bottom-left corner. The right side mirrors the left.
+- **Full** makes the drawable area the whole whiteboard, with Board → Drawing at (0, 0).
+- In the picture, the marker and its strings follow the mouse over the board (the robot doesn't
+  move). Drag a rectangle to make it the drawable area; hold **Shift** to keep it symmetric
+  about the middle of the board. Press **Save** to keep it.
+- Idler distance (whiteboard width − 2 × Board → Robot x) and mount distance (idler distance −
+  2 × 5.965483) are worked out for you.
+- Each spool sits at a fixed spot relative to its idler (`SPOOL_FROM_IDLER` in
+  `robots/Spooler.py`), so it moves with Board → Robot.
+- Spool pitch is the spacing of the spool's grooves (travel along its axis per turn). One spool
+  turn lets out √((π × spool diameter)² + spool pitch²) of string. Full ratio is that divided by
+  the spool ratio: the string let out per motor turn, which is what the motion uses. Tick ratio is the string let out
+  per motor microstep.
+- Each cable leaves the outer side of its spool, goes over the top of its idler and around the
+  outer side, and runs down to the pen. The wrap around the idler counts towards the cable length.
+- Saving is refused while the robot is running or the pen isn't at home.
+
+The drawable area starts as 30 × 18 in, with Board → Drawing at (3, 3).
+
+## Set zero
+
+The **Set zero** page (`/zero`) shows where zero is: the drawing origin, which is pen home (★).
+Jog the marker there with the arrows (0.1, 0.5 or 2 in at a time) and press **Set zero here**, which
+does the same as **It's at home** on the Live page. After a jog, drawing is blocked until zero is set.
+On Linux and macOS the port is set so that reconnecting doesn't reset the board, because a reset
+switches the motors off. The first connection after plugging in the USB cable still resets it. The app assumes the marker is at zero when it starts.
+
 ## Gearbox test
 
 The **Gearbox test** page (`/gearbox`) turns one spool forward and back to check a new
@@ -96,8 +135,7 @@ A CNC Shield uses the same pins: put the driver in the X socket.
 Load `firmware/plotter/plotter.ino` with the Arduino IDE (board: Arduino Uno). Close its
 Serial Monitor before starting a test, because only one program can use the port.
 
-The drawing pages don't match this hardware yet: `robots/Robot.py` still has the old motor's
-speed and steps per turn, and `robots/Spooler.py` has placeholder board and spool sizes.
+The test uses the spool ratio from the **Robot setup** page.
 
 ## Layout
 
@@ -106,6 +144,7 @@ speed and steps per turn, and `robots/Spooler.py` has placeholder board and spoo
 | `core/pipeline.py` | Processing pipeline (DXF → fitted, ordered points → trajectory, linkage poses) |
 | `core/trajectory_store.py` | Saved trajectories (`.TRAJECTORIES/*.json`) |
 | `core/runner.py` | Background sender that streams moves to the robot |
+| `core/robot_setup.py` | Saved Spooler geometry (`robot_setup.json`) |
 | `core/gearbox.py` | Gear ratio and gearbox test move |
 | `paths/` | DXF sampling, board fitting, automatic and manual ordering |
 | `robots/` | Kinematics for each robot |

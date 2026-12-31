@@ -15,7 +15,9 @@ function fmtDuration(ms) {
   const s = Math.round(ms / 1000), m = Math.floor(s / 60);
   return m ? `${m} min ${s % 60} s` : `${s} s`;
 }
-const fmtNum = (v) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+// Every measurement the app shows has 3 decimals (adding 0 turns -0 into 0).
+const fmtNum = (v) => (Number(Number(v).toFixed(3)) + 0)
+  .toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 function entitySummary(c) {
   const parts = [["lines", "line"], ["circles", "circle"], ["arcs", "arc"], ["polylines", "polyline"],
                  ["splines", "spline"], ["ellipses", "ellipse"]]
@@ -89,6 +91,21 @@ function dashedRect(g, [x0, y0, x1, y1], sw) {
   el("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0, fill: "var(--board)", stroke: "var(--board-edge)",
     "stroke-width": sw, "stroke-dasharray": `${sw * 4} ${sw * 3}` }, g);
 }
+// The drawable area, on the whiteboard when the robot has one.
+function drawBoard(g, board, sw) {
+  const wb = board.robot.whiteboard;
+  if (wb) el("rect", { x: wb[0], y: wb[1], width: wb[2] - wb[0], height: wb[3] - wb[1], fill: "none",
+    stroke: "var(--board-edge)", "stroke-width": sw * 1.5 }, g);
+  dashedRect(g, [0, 0, board.width, board.height], sw);
+}
+// View covering the drawable board plus the robot's mechanism (bases, reach).
+function boardBounds(board) {
+  let [x0, y0, x1, y1] = [0, 0, board.width, board.height];
+  const rg = board.robot;
+  const xs = [...rg.bounds.filter((_, i) => i % 2 === 0), ...rg.bases.map(b => b[0])];
+  const ys = [...rg.bounds.filter((_, i) => i % 2 === 1), ...rg.bases.map(b => b[1])];
+  return [Math.min(x0, ...xs), Math.min(y0, ...ys), Math.max(x1, ...xs), Math.max(y1, ...ys)];
+}
 function addText(svg, [x, y], text, sw, attrs = {}) {
   const t = el("text", { x, y: -y, "font-size": sw * 14, "pointer-events": "none", fill: "var(--text)", ...attrs }, svg);
   t.textContent = text;
@@ -146,7 +163,12 @@ function makeRobot(g, rg, sw) {
       joints.push(el("circle", { r: sw * 2.2, fill: "var(--board)", stroke: "var(--link)",
         "stroke-width": sw }, jointLayer));
   }
-  for (const [x, y] of rg.bases) {
+  // The Spooler's spools and idlers, at their real size, instead of base markers.
+  for (const [cx, cy, r] of rg.spools || [])
+    el("circle", { cx, cy, r, fill: "var(--base)", "fill-opacity": 0.35, stroke: "var(--base)", "stroke-width": sw * 1.5 }, layer);
+  for (const [cx, cy, r] of rg.idlers || [])
+    el("circle", { cx, cy, r, fill: "var(--board)", stroke: "var(--link)", "stroke-width": sw * 1.5 }, layer);
+  for (const [x, y] of rg.spools ? [] : rg.bases) {
     const s = sw * 6;
     el("rect", { x: x - s, y: y - s, width: 2 * s, height: 2 * s, rx: sw * 1.5, fill: "var(--base)" }, layer);
     el("circle", { cx: x, cy: y, r: sw * 2, fill: "var(--board)" }, layer);

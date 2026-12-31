@@ -51,3 +51,19 @@ def test_simulated_comms_acks_after_the_move_duration():
     t = time.monotonic()
     comms.send_steps(5, -3, 50, timeout=1)
     assert time.monotonic() - t >= 0.05
+
+
+def test_closing_the_port_does_not_reset_the_board():
+    termios = pytest.importorskip("termios")
+    import os
+    from comms.SerialComms import SerialComms
+    master, slave = os.openpty()
+    try:
+        attrs = termios.tcgetattr(slave)
+        attrs[2] |= termios.HUPCL
+        termios.tcsetattr(slave, termios.TCSANOW, attrs)
+        SerialComms(os.ttyname(slave), 9600, reset_delay=0).close()
+        assert not termios.tcgetattr(slave)[2] & termios.HUPCL
+    finally:
+        os.close(master)
+        os.close(slave)

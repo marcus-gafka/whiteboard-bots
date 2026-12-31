@@ -83,13 +83,14 @@ def test_get_links_returns_segment_pairs(robot_cls):
 
 
 def test_calc_steps_sign_and_interval():
+    robot = TwoLink()
     # currentTheta -> targetTheta of +1 full step should yield -1 encoded step
     # (Robot.calc_steps negates), with zero interval when there's no motion.
-    s1, s2, interval = Robot.calc_steps(0.0, 0.0, 0.0, 0.0)
+    s1, s2, interval = robot.calc_steps(0.0, 0.0, 0.0, 0.0)
     assert (s1, s2, interval) == (0, 0, 0)
 
-    step_deg = Robot.DEGREES_PER_STEP
-    s1, s2, interval = Robot.calc_steps(0.0, 0.0, step_deg, 0.0)
+    step_deg = 360 / robot.STEPS_PER_REV
+    s1, s2, interval = robot.calc_steps(0.0, 0.0, step_deg, 0.0)
     assert s1 == -1
     assert s2 == 0
     assert interval >= 0

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set zero · Whiteboard Bots</title>
+<link rel="stylesheet" href="/static/app.css?v=9">
+</head>
+<body>
+<div class="app setup-page">
+  <aside>
+    <h1>Whiteboard Bots</h1>
+    <nav class="steps">
+      <div role="group" aria-labelledby="navSetup">
+        <h2 id="navSetup">Setup</h2>
+        <a href="/setup">Robot setup</a>
+        <a href="/gearbox">Gearbox test</a>
+        <a href="/zero" aria-current="page">Set zero</a>
+      </div>
+      <div role="group" aria-labelledby="navDraw">
+        <h2 id="navDraw">Draw</h2>
+        <a href="/generator">1 · Trajectory generator</a>
+        <a href="/preview">2 · Robot preview</a>
+        <a href="/live">3 · Live</a>
+      </div>
+    </nav>
+    <div class="setup">
+      <p class="note">Jog the marker to the ★, the bottom left of the drawing area, then press Set zero here.</p>
+      <label class="line" title="Measured from the whiteboard's bottom-left corner"><span>Zero on the board</span><input id="zero" class="auto" type="text" readonly></label>
+      <label class="field">Port
+        <div class="row">
+          <select id="port"></select>
+          <button id="refreshPorts" title="Rescan serial ports" aria-label="Rescan serial ports">↻</button>
+        </div>
+      </label>
+      <label class="field">Jog distance
+        <select id="distance"><option value="0.1">0.100 in</option><option value="0.5" selected>0.500 in</option><option value="2">2.000 in</option></select>
+      </label>
+      <div class="jog" role="group" aria-label="Jog the marker">
+        <button data-x="0" data-y="1" aria-label="Up">↑</button>
+        <button data-x="-1" data-y="0" aria-label="Left">←</button>
+        <button data-x="1" data-y="0" aria-label="Right">→</button>
+        <button data-x="0" data-y="-1" aria-label="Down">↓</button>
+      </div>
+      <div id="state" class="ok">Loading…</div>
+      <div id="error" class="error" hidden></div>
+      <button id="setZero" class="primary" disabled>Set zero here</button>
+      <p class="note">Each jog takes about 2 seconds to start. The marker can't lift, so keep its cap on. Far from zero, jogs drift off straight but get truer as you get closer.</p>
+    </div>
+  </aside>
+
+  <main>
+    <div class="legend">
+      <span class="lg-robot">Cables, spools and idlers</span>
+      <span class="lg-home">★ Zero (pen home)</span>
+    </div>
+    <div class="stage" id="stage"><p class="empty">Loading…</p></div>
+  </main>
+</div>
+<script src="/static/common.js?v=9"></script>
+<script src="/static/zero.js?v=9"></script>
+</body>
+</html>

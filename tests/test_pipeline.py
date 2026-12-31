@@ -84,9 +84,13 @@ def test_robot_geometry_home_pose_puts_tip_at_start(name):
     assert len(home) % 4 == 0
     assert home[:2] == pytest.approx(list(bot.START_XY), abs=1e-3)
     # Every base point is an endpoint of some link.
-    ends = {(round(home[i], 2), round(home[i + 1], 2)) for i in range(0, len(home), 2)}
+    ends = [home[i:i + 2] for i in range(0, len(home), 2)]
+    if name == "Spooler":   # its cables end on the spools' rims
+        for (sx, sy, r), rim in zip(geo["spools"], (ends[5], ends[7])):
+            assert ((rim[0] - sx) ** 2 + (rim[1] - sy) ** 2) ** 0.5 == pytest.approx(r, abs=1e-2)
+        return
     for bx, by in geo["bases"]:
-        assert (round(bx, 2), round(by, 2)) in ends
+        assert any(end == pytest.approx([bx, by], abs=1e-2) for end in ends)
 
 
 def test_trajectory_poses_follow_the_pen_and_respect_the_cap():
