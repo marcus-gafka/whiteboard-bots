@@ -92,11 +92,11 @@ const test = (name, run) => tests.push([name, run]);
 // ---------------------------------------------------------------- all pages
 test("every page loads with the menu and no arrows in number boxes", async () => {
   await saveTrajectory();   // Live asks for one when there are none
-  for (const [path, name] of [["/setup", "Robot setup"], ["/gearbox", "Gearbox test"], ["/zero", "Set zero"],
+  for (const [path, name] of [["/setup", "Robot setup"], ["/firmware", "Upload firmware"], ["/gearbox", "Gearbox test"], ["/zero", "Set zero"],
     ["/generator", "1 · Trajectory generator"], ["/preview", "2 · Robot preview"], ["/live", "3 · Live"]]) {
     await open(path);
     equal(await page(`return [...document.querySelectorAll("#nav a")].map(a => a.getAttribute("href"))`),
-      ["/setup", "/gearbox", "/zero", "/generator", "/preview", "/live"], path);
+      ["/setup", "/firmware", "/gearbox", "/zero", "/generator", "/preview", "/live"], path);
     equal(await page(`return [...document.querySelectorAll("#nav [aria-current]")].map(a => a.textContent)`), [name], path);
     ok(await page(`return [...document.querySelectorAll("input[type=number]")].every(i => getComputedStyle(i).appearance === "textfield")`), `${path} has arrows`);
     ok(!await page(`return [...document.querySelectorAll("aside .error")].some(e => !e.hidden)`), `${path} shows an error`);
@@ -340,6 +340,23 @@ test("gearbox: both motors run and stop, and too fast is explained", async () =>
   ok(await page(`return $("start").hidden && $("motors").disabled && $("error").hidden`), "controls during a test");
   await page(`$("stop").click()`);
   await wait(`$("state").textContent === "Stopped" && !$("start").hidden`);
+});
+
+// The app under test has a stand-in arduino-cli: see test_pages.py.
+test("firmware: builds, uploads and explains a failure", async () => {
+  await open("/firmware", `!$("upload").disabled`);
+  await usePort();
+  equal(await text("upload"), "Build only (no board chosen)");
+  await page(`$("upload").click()`);
+  await wait(`$("state").textContent.startsWith("The firmware builds.")`);
+  await page(`$("port").add(new Option("Uno", "/dev/ttyGOOD")); $("port").add(new Option("Uno", "/dev/ttyBAD"));
+    $("port").value = "/dev/ttyGOOD"; $("port").onchange();`);
+  equal(await text("upload"), "Upload");
+  await page(`$("upload").click()`);
+  await wait(`$("state").textContent.startsWith("Uploading") && $("upload").disabled`);
+  await wait(`$("state").textContent === "Uploaded. Set zero before drawing." && $("error").hidden`);
+  await page(`$("port").value = "/dev/ttyBAD"; $("board").value = "mega"; $("upload").click();`);
+  await wait(`$("state").textContent === "The firmware wasn't uploaded" && $("error").textContent.includes("didn't answer")`);
 });
 
 // ---------------------------------------------------------------- run

@@ -19,8 +19,16 @@ with open(SCRIPT, encoding="utf-8") as f:
 APP = """
 import sys, uvicorn
 from webapp import server
+from core import firmware
 port, folder = int(sys.argv[1]), sys.argv[2]
 server.SETUP_FILE, server.TRAJECTORY_DIR = folder + "/robot_setup.json", folder + "/trajectories"
+def arduino(command, *args):                        # a stand-in for arduino-cli
+    import time
+    if command == "upload":
+        time.sleep(0.6)
+        return "avrdude: stk500_getsync(): not in sync" if "--port=/dev/ttyBAD" in args else ""
+    return ""
+firmware._run = arduino
 server.serial_list_ports.comports = lambda: []      # never a real robot
 uvicorn.run(server.app, port=port, log_level="error")
 """

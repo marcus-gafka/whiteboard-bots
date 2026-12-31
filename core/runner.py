@@ -21,6 +21,16 @@ class RunnerBusy(Exception):
     pass
 
 
+class NoComms:
+    """For jobs that don't talk to the robot over the runner's connection."""
+
+    def prepare(self):
+        pass
+
+    def close(self):
+        pass
+
+
 class RobotRunner:
     # Seconds of slack on top of each move's own duration before declaring
     # the robot unresponsive.
@@ -64,6 +74,11 @@ class RobotRunner:
         to leave it still), `cycles` times. Unlike a drawing, this can be
         stopped in the middle of a move."""
         self._launch(self._oscillate, (steps, steps_per_sec, accel, cycles), 2 * cycles, open_comms, meta)
+
+    def start_tasks(self, tasks, meta=None):
+        """Call each of `tasks` in order while nothing else can use the robot.
+        They can't be interrupted: stop() has no effect on them."""
+        self._launch(self._do_tasks, (tasks,), len(tasks), NoComms, meta)
 
     def _launch(self, job, args, total, open_comms, meta):
         with self._lock:
@@ -177,3 +192,9 @@ class RobotRunner:
             self._set(index=i + 1)
         comms.release(timeout=self.ACK_MARGIN_S)
         return not self._stop.is_set()
+
+    def _do_tasks(self, comms, tasks):
+        for i, task in enumerate(tasks):
+            task()
+            self._set(index=i + 1)
+        return True

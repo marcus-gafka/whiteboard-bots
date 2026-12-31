@@ -1,8 +1,9 @@
 """FastAPI backend for the whiteboard-bot web UI.
 
 Started by app.py or desktop.py. The web app is the only front end and opens on the
-robot setup. Setup pages: the Spooler's geometry (/setup), a gearbox test
-(/gearbox) and setting the marker's zero (/zero). Draw pages, one per step:
+robot setup. Setup pages: the Spooler's geometry (/setup), uploading the
+Arduino firmware (/firmware), a gearbox test (/gearbox) and setting the marker's
+zero (/zero). Draw pages, one per step:
 
 1. Trajectory generator (/generator): load a DXF, order its pieces (auto, or manual
    with cuts and flips) and save the ordered path as a trajectory, kept in
@@ -38,7 +39,7 @@ from serial.tools import list_ports as serial_list_ports
 from Constants import Constants as c
 from comms.SerialComms import SerialComms
 from comms.SimulatedComms import SimulatedComms
-from core import gearbox, pipeline, robot_setup
+from core import firmware, gearbox, pipeline, robot_setup
 from core import trajectory_store as store
 from core.runner import ACTIVE_STATES, RobotRunner, RunnerBusy
 from paths import ManualOrder as manual_order
@@ -560,6 +561,20 @@ def gearbox_start(req: GearboxRequest):
     return RUNNER.status()
 
 
+class FirmwareRequest(PortRequest):
+    board: Literal["uno", "mega"] = "uno"
+
+
+@app.post("/api/firmware")
+def firmware_start(req: FirmwareRequest):
+    """Build the Arduino firmware and upload it (the simulated port only builds)."""
+    tasks = [lambda: firmware.build(req.board)]
+    if req.port != SIMULATED_PORT:
+        tasks.append(lambda: firmware.upload(req.board, req.port))
+    RUNNER.start_tasks(tasks, {"kind": "firmware", "name": "Upload firmware", "robot": Spooler.name, "port": req.port})
+    return RUNNER.status()
+
+
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
@@ -592,6 +607,11 @@ def setup_page():
 @app.get("/zero")
 def zero_page():
     return FileResponse(os.path.join(STATIC_DIR, "zero.html"))
+
+
+@app.get("/firmware")
+def firmware_page():
+    return FileResponse(os.path.join(STATIC_DIR, "firmware.html"))
 
 
 @app.get("/gearbox")

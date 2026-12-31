@@ -10,6 +10,11 @@ import serial
 from comms.CommsBase import CommsBase, CommsError
 
 
+def permission_help(port):
+    return (f"Permission denied opening {port}. On Linux, add your user to the "
+            f"'dialout' group (sudo usermod -aG dialout $USER) and log out and back in.")
+
+
 class SerialComms(CommsBase):
     # Opening the port toggles DTR, which resets most Arduinos; give the
     # bootloader time to hand over before the first command.
@@ -42,8 +47,7 @@ class SerialComms(CommsBase):
     def _explain(self, e):
         msg = str(e)
         if "Permission denied" in msg or getattr(e, "errno", None) == 13:
-            return (f"Permission denied opening {self.port}. On Linux, add your user to the "
-                    f"'dialout' group (sudo usermod -aG dialout $USER) and log out and back in.")
+            return permission_help(self.port)
         if "No such file" in msg or getattr(e, "errno", None) == 2:
             return f"{self.port} not found. Is the robot plugged in?"
         return f"Could not open {self.port}: {msg}"

@@ -27,7 +27,7 @@ To run it from a terminal and a browser tab instead (http://127.0.0.1:8000):
 ```
 
 The app opens on
-**Robot setup**. Its pages are in two groups: **Setup** (Robot setup, Gearbox test, Set zero) and
+**Robot setup**. Its pages are in two groups: **Setup** (Robot setup, Upload firmware, Gearbox test, Set zero) and
 **Draw**, with one page per step:
 
 **1 · Trajectory generator** (`/generator`): upload a DXF (or pick a sample from `.DXFS/`) and press
@@ -115,6 +115,19 @@ does the same as **It's at home** on the Live page. After a jog, drawing is bloc
 On Linux and macOS the port is set so that reconnecting doesn't reset the board, because a reset
 switches the motors off. The first connection after plugging in the USB cable still resets it. The app assumes the marker is at zero when it starts.
 
+## Upload firmware
+
+The **Upload firmware** page (`/firmware`) builds `firmware/plotter/plotter.ino` and puts it on an Uno or
+Mega 2560. Do this once for a new board, and again when the sketch changes. Uploading switches the motors
+off, so the marker can move: set zero again afterwards. With the simulated port it only builds.
+
+It uses [arduino-cli](https://github.com/arduino/arduino-cli/releases) in `~/.local/bin` (or anywhere on the
+`PATH`), with Uno and Mega support installed once:
+
+```bash
+arduino-cli core update-index && arduino-cli core install arduino:avr
+```
+
 ## Gearbox test
 
 The **Gearbox test** page (`/gearbox`) turns either spool, or both at once, forward and back
@@ -142,8 +155,7 @@ and a separate motor supply, usually 12 V. The board can't power the motor itsel
 
 A CNC Shield uses the same pins: motor 1's driver goes in the X socket and motor 2's in Y.
 
-Load `firmware/plotter/plotter.ino` (again after it changes) with the Arduino IDE (board: Arduino Uno). Close its
-Serial Monitor before starting a test, because only one program can use the port.
+Put the firmware on the board with the **Upload firmware** page.
 
 The test uses the spool ratio and microstepping from the **Robot setup** page.
 
@@ -156,6 +168,7 @@ The test uses the spool ratio and microstepping from the **Robot setup** page.
 | `core/trajectory_store.py` | Saved trajectories (`.TRAJECTORIES/*.json`) |
 | `core/runner.py` | Background sender that streams moves to the robot |
 | `core/robot_setup.py` | Saved Spooler geometry (`robot_setup.json`) |
+| `core/firmware.py` | Builds and uploads the Arduino firmware |
 | `core/gearbox.py` | Gear ratio and gearbox test move |
 | `paths/` | DXF sampling, board fitting, automatic and manual ordering |
 | `robots/` | Kinematics for each robot |
@@ -172,4 +185,4 @@ The test uses the spool ratio and microstepping from the **Robot setup** page.
 This takes about a minute and never touches the robot, the running app or your saved files. The web pages
 (`tests/pages.mjs`) are checked in headless Chrome, which needs Google Chrome and Node 22. The firmware is
 compiled for this computer and run with a pretend clock (`tests/firmware_sim.cpp`), which needs `g++`. Those
-tests are skipped when the tools are missing. They don't replace a compile in the Arduino IDE.
+tests are skipped when the tools are missing. They don't replace a real build on the Upload firmware page.

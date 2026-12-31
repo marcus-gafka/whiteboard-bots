@@ -63,9 +63,9 @@ async function renderRun(status) {
 
   $("runStart").hidden = active;
   $("runStart").disabled = notHome || !$("port").value || !$("trajectory").value;
-  $("runPause").hidden = !active || s.state === "connecting" || s.state === "stopping";
+  $("runPause").hidden = !active || s.meta.kind === "firmware" || s.state === "connecting" || s.state === "stopping";
   $("runPause").textContent = s?.state === "paused" ? "Resume" : "Pause";
-  $("runStop").hidden = !active;
+  $("runStop").hidden = !active || s.meta.kind === "firmware";
   $("runStop").disabled = s?.state === "stopping";
   for (const id of ["port", "refreshPorts", "runHome", "markHome", "trajectory", "points"])
     $(id).disabled = active;

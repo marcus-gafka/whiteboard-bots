@@ -55,7 +55,7 @@ def test_browsers_revalidate_pages_and_scripts():
 
 
 def test_pages_only_use_the_spooler():
-    for page in ("setup", "gearbox", "zero", "generator", "preview", "live"):
+    for page in ("setup", "firmware", "gearbox", "zero", "generator", "preview", "live"):
         html = client.get(f"/{page}").text
         assert 'id="robot"' not in html and "FiveBar" not in html and "TwoLink" not in html
     tid = _save(_drawing()["drawing"])["id"]

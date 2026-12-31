@@ -3,7 +3,7 @@ const INPUTS = ["port", "refreshPorts", "revs", "rpm", "cycles", "motors"];
 
 function describe(run) {
   if (!run) return "The app isn't running";
-  if (ACTIVE.has(run.state) && run.meta.kind !== "gearbox") return "The robot is busy drawing";
+  if (ACTIVE.has(run.state) && run.meta.kind !== "gearbox") return "The robot is busy";
   if (run.meta.kind !== "gearbox") return "Ready";
   const cycles = run.total / 2;
   switch (run.state) {

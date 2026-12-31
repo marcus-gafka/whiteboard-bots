@@ -12,7 +12,7 @@ const ptsAttr = (pts) => pts.map(p => p.join(",")).join(" ");
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 // The menu on every page.
-const PAGES = [["Setup", [["/setup", "Robot setup"], ["/gearbox", "Gearbox test"], ["/zero", "Set zero"]]],
+const PAGES = [["Setup", [["/setup", "Robot setup"], ["/firmware", "Upload firmware"], ["/gearbox", "Gearbox test"], ["/zero", "Set zero"]]],
                ["Draw", [["/generator", "1 · Trajectory generator"], ["/preview", "2 · Robot preview"], ["/live", "3 · Live"]]]];
 $("nav").innerHTML = PAGES.map(([group, links]) => `<div role="group" aria-labelledby="nav${group}"><h2 id="nav${group}">${group}</h2>${
   links.map(([url, name]) => `<a href="${url}"${url === location.pathname ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</div>`).join("");
