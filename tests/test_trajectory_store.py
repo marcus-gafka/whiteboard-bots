@@ -43,3 +43,16 @@ def test_bad_ids_are_rejected(tmp_path, bad):
 
 def test_missing_folder_lists_nothing(tmp_path):
     assert store.list_meta(str(tmp_path / "missing")) == []
+
+
+def test_other_files_in_the_folder_are_ignored(tmp_path):
+    (tmp_path / "notes.json").write_text("not a trajectory")
+    (tmp_path / "0123456789ab.txt").write_text("")
+    assert store.list_meta(str(tmp_path)) == []
+
+
+def test_deleting_twice_is_reported(tmp_path):
+    meta = store.save(str(tmp_path), name="a", source="s", mode="auto", pieces=PIECES, bounds=[0, 0, 1, 1])
+    store.delete(str(tmp_path), meta["id"])
+    with pytest.raises(store.TrajectoryNotFound):
+        store.delete(str(tmp_path), meta["id"])

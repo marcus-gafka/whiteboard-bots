@@ -240,3 +240,13 @@ def test_sample_polylines_match_ezdxf_geometry(name):
         # ...and the whole outline (including the closing segment) is covered.
         ref = np.array(dxf.resample_polyline(outline, spacing))
         assert _min_dists(ref[:: max(1, len(ref) // 400)], pts).max() < spacing * 2
+
+
+def test_arc_across_zero_degrees_takes_the_short_way():
+    points = np.array(dxf.arc_to_points((0, 0), 1.0, 350, 10, 0.01))
+    assert points[:, 0].min() > 0.98 and points[0][1] < 0 < points[-1][1]
+
+
+def test_repeated_points_do_not_break_curves():
+    assert dxf.bulge_arc_to_points((1, 1), (1, 1), 0.5, 0.1) == [[1, 1], [1, 1]]
+    assert dxf.resample_polyline([(2, 3), (2, 3)], 0.1) == [[2, 3]]

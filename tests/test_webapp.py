@@ -283,3 +283,75 @@ def test_an_app_older_than_its_code_says_so(monkeypatch):
     assert client.get("/api/outdated").json() == {"outdated": False}
     monkeypatch.setattr(server, "STARTED_WITH", [])
     assert client.get("/api/outdated").json() == {"outdated": True}
+
+
+def test_pause_and_resume_a_run():
+    server.RUNNER.mark_home()
+    tid = _save(_drawing()["drawing"])["id"]
+    try:
+        client.post("/api/run", json={"trajectory": tid, "points": 40, "port": "simulated"})
+        _wait_run({"running"})
+        assert client.post("/api/run/pause").json()["state"] == "paused"
+        assert client.post("/api/run/mark-home").status_code == 409     # not while it's running
+        assert client.post("/api/run/resume").json()["state"] == "running"
+    finally:
+        client.post("/api/run/stop")
+        server.RUNNER.wait(10)
+        server.RUNNER.mark_home()
+
+
+def test_run_with_points_out_of_reach_is_refused(monkeypatch):
+    server.RUNNER.mark_home()
+    tid = _save(_drawing()["drawing"])["id"]
+    monkeypatch.setattr(server.pipeline, "find_unreachable", lambda robot, path: [0, 1])
+    res = client.post("/api/run", json={"trajectory": tid, "points": 10, "port": "simulated"})
+    assert res.status_code == 400 and "2 point(s)" in res.json()["detail"]
+    assert client.get("/api/run").json()["at_home"]
+
+
+def test_a_real_port_that_is_missing_fails_the_run():
+    server.RUNNER.mark_home()
+    client.post("/api/run/jog", json={"port": "/dev/does-not-exist-123", "dx": 0.1, "dy": 0})
+    s = _wait_run({"error"})
+    assert "plugged in" in s["error"] and s["at_home"]
+
+
+def test_ports_hide_entries_without_hardware(monkeypatch):
+    port = lambda device, description, hwid: type("P", (), dict(device=device, description=description, hwid=hwid))
+    monkeypatch.setattr(server.serial_list_ports, "comports", lambda: [
+        port("/dev/ttyUSB1", "n/a", "USB 1"), port("/dev/ttyS0", "n/a", "n/a"), port("/dev/ttyACM0", "Uno", "USB 2")])
+    assert [(p["device"], p["description"]) for p in client.get("/api/ports").json()] == [
+        ("/dev/ttyACM0", "Uno"), ("/dev/ttyUSB1", "/dev/ttyUSB1"), ("simulated", "Simulated (no robot)")]
+
+
+def test_huge_uploads_are_refused(monkeypatch):
+    monkeypatch.setattr(server, "MAX_UPLOAD_BYTES", 10)
+    for url in ("/api/drawings", "/api/trajectories/import"):
+        res = client.post(url, files={"file": ("big.dxf", b"x" * 11)})
+        assert res.status_code == 400 and "20 MB" in res.json()["detail"]
+
+
+def test_oldest_drawing_expires(monkeypatch):
+    monkeypatch.setattr(server, "MAX_DRAWINGS", 2)
+    first, second = _drawing()["drawing"], _drawing()["drawing"]
+    client.get(f"/api/drawings/{first}/manual")         # using it makes the other one the oldest
+    _drawing()
+    assert client.get(f"/api/drawings/{first}/manual").status_code == 200
+    assert client.get(f"/api/drawings/{second}/manual").status_code == 404
+
+
+def test_missing_sample_folder_lists_nothing(monkeypatch):
+    monkeypatch.setattr(c, "DXF_FOLDER", "/does/not/exist")
+    assert client.get("/api/samples").json() == []
+
+
+def test_dense_pieces_are_thinned_for_display_only():
+    points = [(i, 0) for i in range(11)]
+    assert server._display(points, 4) == [[0, 0], [4, 0], [8, 0], [10, 0]]
+    assert server._display(points, 5) == [[0, 0], [5, 0], [10, 0]]
+
+
+def test_long_and_blank_names():
+    drawing = _drawing()["drawing"]
+    assert _save(drawing, name="x" * 200)["name"] == "x" * 80
+    assert _save(drawing, name="   ")["name"] == "box (auto)"

@@ -140,3 +140,38 @@ def test_rounding_to_whole_steps_never_adds_up(name):
         for m in (0, 1):
             sent[m] -= command[m]
             assert abs(sent[m] - (angles[m] - home[m]) * bot.STEPS_PER_REV / 360) <= 1 + 1e-6
+
+
+def test_drawing_without_usable_entities_says_what_was_skipped():
+    import ezdxf
+    doc = ezdxf.new()
+    doc.modelspace().add_text("hi")
+    with pytest.raises(pipeline.PipelineError, match="TEXT"):
+        pipeline.extract(doc)
+
+
+def test_poses_that_cannot_exist_are_none():
+    assert pipeline.link_pose(pipeline.make_robot("Spooler"), -2000, -2000) is None    # cables shorter than nothing
+
+    class HalfPose:
+        def get_links(self, theta1, theta2):
+            return [(None, (0, 0))]
+
+    assert pipeline.link_pose(HalfPose(), 0, 0) is None
+
+
+def test_plan_makes_no_commands_when_a_point_is_out_of_reach():
+    bot = pipeline.make_robot("Spooler")
+    bot.DRAWABLE_HEIGHT = 40                                # past the idlers
+    p = pipeline.plan(bot, [[(0, 0), (30, 40)]])
+    assert p["unreachable"] and p["commands"] == [] and p["trajectory"] == []
+
+
+def test_every_sample_drawing_can_be_planned():
+    bot = pipeline.make_robot("Spooler")
+    names = [n for n in os.listdir(c.DXF_FOLDER) if n.endswith(".dxf")]
+    assert names
+    for name in names:
+        geometries, _ = pipeline.extract(pipeline.read_dxf(_dxf_bytes(name)), spacing=2.0)
+        p = pipeline.plan(bot, pipeline.auto_order(geometries), 200)
+        assert p["unreachable"] == [] and p["commands"], name

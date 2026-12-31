@@ -156,3 +156,63 @@ def test_serial_comms_missing_port_message():
 
     with pytest.raises(CommsError, match="not found|Could not open"):
         SerialComms("/dev/does-not-exist-123", 9600)
+
+
+def test_commands_and_angles_must_match():
+    with pytest.raises(ValueError, match="same length"):
+        RobotRunner().start(CMDS, ANGLES[:1], FakeComms, "TwoLink")
+
+
+def test_unexpected_errors_are_shown_even_when_closing_fails_too():
+    class Broken(FakeComms):
+        def _transmit(self, command):
+            raise RuntimeError("boom")
+
+        def close(self):
+            raise OSError("already gone")
+
+    r = RobotRunner()
+    r.start(CMDS, ANGLES, Broken, "TwoLink")
+    r.wait(5)
+    assert r.status()["state"] == "error" and r.status()["error"] == "RuntimeError: boom"
+
+
+def test_stopping_while_connecting_moves_nothing():
+    gate, comms = threading.Event(), FakeComms()
+    comms.prepare = lambda: gate.wait(5)
+    r = RobotRunner()
+    r.start(CMDS, ANGLES, lambda: comms, "TwoLink")
+    assert r.status()["state"] == "connecting"
+    r.stop()
+    gate.set()
+    r.wait(5)
+    assert r.status()["state"] == "stopped" and comms.sent == [] and comms.closed and r.status()["at_home"]
+
+
+def test_controls_do_nothing_when_idle():
+    r = RobotRunner()
+    for control in (r.pause, r.resume, r.stop):
+        control()
+    r.wait()
+    assert r.status()["state"] == "idle"
+
+
+def test_stopping_a_paused_gearbox_test_releases_the_motors():
+    comms = FakeComms(delay=0.05)
+    r = RobotRunner()
+    r.start_oscillation((100, 100), 100, 100, 50, lambda: comms)
+    _wait_for(r, {"running"})
+    r.pause()
+    time.sleep(0.2)
+    count = len(comms.sent)
+    time.sleep(0.2)
+    assert len(comms.sent) == count and r.status()["state"] == "paused"
+    r.stop()
+    r.wait(5)
+    assert r.status()["state"] == "stopped" and comms.sent[-1] == "R"
+
+
+def test_a_run_reports_a_copy_of_its_details():
+    r = RobotRunner()
+    r.status()["meta"]["x"] = 1
+    assert r.status()["meta"] == {}

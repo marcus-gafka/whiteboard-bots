@@ -67,3 +67,63 @@ def test_closing_the_port_does_not_reset_the_board():
     finally:
         os.close(master)
         os.close(slave)
+
+
+class BrokenPort:
+    """A pyserial port that opens, then fails like an unplugged cable."""
+
+    def fileno(self):
+        return -1
+
+    def write(self, data):
+        import serial
+        raise serial.SerialException("device disconnected")
+
+    def readline(self):
+        import serial
+        raise serial.SerialException("device disconnected")
+
+
+@pytest.mark.parametrize("error, message", [
+    ("[Errno 13] Permission denied: '/dev/ttyX'", "dialout"),
+    ("[Errno 2] No such file or directory: '/dev/ttyX'", "Is the robot plugged in"),
+    ("Device or resource busy", "Could not open /dev/ttyX"),
+])
+def test_serial_open_failures_are_explained(monkeypatch, error, message):
+    from comms import SerialComms as module
+    from comms.CommsBase import CommsError
+
+    def refuse(*args, **kwargs):
+        raise module.serial.SerialException(error)
+
+    monkeypatch.setattr(module.serial, "Serial", refuse)
+    with pytest.raises(CommsError, match=message):
+        module.SerialComms("/dev/ttyX", 9600)
+
+
+def test_unplugging_the_cable_is_reported(monkeypatch):
+    from comms import SerialComms as module
+    from comms.CommsBase import CommsError
+    monkeypatch.setattr(module.serial, "Serial", lambda *a, **k: BrokenPort())
+    monkeypatch.setattr(module, "termios", None)      # as on Windows
+    comms = module.SerialComms("/dev/ttyX", 9600)
+    with pytest.raises(CommsError, match="Lost connection to /dev/ttyX"):
+        comms.send_steps(1, 1, 1)
+    with pytest.raises(CommsError, match="Lost connection to /dev/ttyX"):
+        comms._read_ack()
+
+
+def test_port_without_modem_control_still_opens(monkeypatch):
+    from comms import SerialComms as module
+    termios = pytest.importorskip("termios")
+
+    def refuse(fd):
+        raise termios.error("not supported")
+
+    monkeypatch.setattr(module.serial, "Serial", lambda *a, **k: BrokenPort())
+    monkeypatch.setattr(module.termios, "tcgetattr", refuse)
+    module.SerialComms("/dev/ttyX", 9600)
+
+
+def test_simulated_release_is_answered_at_once():
+    SimulatedComms().release(timeout=1)

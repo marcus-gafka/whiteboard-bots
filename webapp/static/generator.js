@@ -286,7 +286,7 @@ $("toolFlip").onclick = () => setTool("flip");
 // The auto order is exactly what Auto-finish produces from an empty manual order.
 $("editAuto").onclick = () => busy(async () => {
   const url = `/api/drawings/${app.drawing.drawing}/manual`;
-  await api("POST", url, { action: "reset" });
+  applyManual(await api("POST", url, { action: "reset" }));   // has every piece's points
   applyManual(await api("POST", url, { action: "autofinish" }));
   selectTab("manual");
   setTool("flip");

@@ -200,3 +200,26 @@ def test_short_moves_never_go_faster_than_the_drawing_speed():
     for steps in range(1, 30):
         _, _, ms = bot.calc_steps(0, 0, steps * 360 / bot.STEPS_PER_REV, 0)
         assert steps / ms * 1000 <= 40 * bot.STEPS_PER_REV / 60 + 1e-6
+
+
+def test_idlers_too_close_for_the_mounts_are_refused():
+    with pytest.raises(SetupError, match="too close together"):
+        SpoolerSetup(board_width=9).check()
+
+
+def test_cable_lengths_no_position_matches_are_refused():
+    with pytest.raises(ValueError):
+        Spooler().fk(-2000, -2000)
+
+
+def test_failed_save_leaves_the_old_setup_alone(tmp_path):
+    path = str(tmp_path / "setup.json")
+    robot_setup.save(path, SpoolerSetup(draw_width=20))
+    with pytest.raises(SetupError, match="edge of the whiteboard"):
+        robot_setup.save(path, SpoolerSetup(draw_width=35))
+    assert robot_setup.load(path).draw_width == 20 and not (tmp_path / "setup.json.tmp").exists()
+
+
+def test_api_defaults_ignore_the_saved_setup(setup_file):
+    robot_setup.save(str(setup_file), SpoolerSetup(draw_width=20))
+    assert client.get("/api/setup/defaults").json()["setup"]["draw_width"] == 30

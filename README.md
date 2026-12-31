@@ -168,3 +168,8 @@ The test uses the spool ratio and microstepping from the **Robot setup** page.
 ```bash
 .venv/bin/python -m pytest -q
 ```
+
+This takes about a minute and never touches the robot, the running app or your saved files. The web pages
+(`tests/pages.mjs`) are checked in headless Chrome, which needs Google Chrome and Node 22. The firmware is
+compiled for this computer and run with a pretend clock (`tests/firmware_sim.cpp`), which needs `g++`. Those
+tests are skipped when the tools are missing. They don't replace a compile in the Arduino IDE.
