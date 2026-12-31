@@ -3,7 +3,7 @@ from dataclasses import dataclass, fields
 
 import numpy as np
 
-from core.gearbox import GEAR_RATIO, MOTOR_STEPS_PER_REV
+from core.gearbox import GEAR_RATIO, MAX_STEPS_PER_SEC, MOTOR_STEPS_PER_REV
 from robots.Robot import Robot
 
 # How far each mount sits in from its idler, from the CAD (inches).
@@ -38,6 +38,7 @@ class SpoolerSetup:
     spool_ratio: float = GEAR_RATIO  # motor turns per spool turn
     spool_pitch: float = 0.135  # groove spacing: travel along the spool's axis per turn
     microsteps: int = 16
+    drawing_speed: float = 5.0  # RPM of the faster spool
 
     @property
     def idler_distance(self):
@@ -68,6 +69,10 @@ class SpoolerSetup:
             value = getattr(self, f.name)
             if not math.isfinite(value) or ("offset" not in f.name and value <= 0):
                 raise SetupError(f"{f.name.replace('_', ' ').capitalize()} must be more than 0.")
+        max_speed = MAX_STEPS_PER_SEC * 60 / (MOTOR_STEPS_PER_REV * self.microsteps * self.spool_ratio)
+        if self.drawing_speed > max_speed:
+            raise SetupError(f"Drawing speed is too fast for the Uno: with this spool ratio and microstepping "
+                             f"the limit is {math.floor(max_speed * 10) / 10} RPM.")
         if self.spool_pitch >= self.spool_diameter:
             raise SetupError("Spool pitch is the spacing between grooves, so it must be less than the spool diameter.")
         if self.mount_distance <= 0:
@@ -99,6 +104,7 @@ class Spooler(Robot):
         # Drawing -> robot
         self.OFFSET_X, self.OFFSET_Y = s.draw_offset_x - s.idler_offset_x, s.draw_offset_y - s.idler_offset_y
         self.STEPS_PER_REV = MOTOR_STEPS_PER_REV * s.microsteps * s.spool_ratio
+        self.MAX_RPM = s.drawing_speed
         super().__init__()
 
         self.spool_r, self.idler_r = s.spool_diameter / 2, s.idler_diameter / 2

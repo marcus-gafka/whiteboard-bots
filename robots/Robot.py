@@ -1,4 +1,5 @@
 import abc
+import math
 
 
 class Robot(abc.ABC):
@@ -62,9 +63,10 @@ class Robot(abc.ABC):
 
     def calc_steps(self, current_t1, current_t2, target_t1, target_t2):
         """(steps1, steps2, interval_ms) for one move. Steps are negated to
-        match the motors' wiring; the interval runs the busier motor at full speed."""
+        match the motors' wiring; the interval runs the busier motor at full speed (rounded
+        up to a whole ms, so short moves never go faster)."""
         steps1 = int(round((target_t1 - current_t1) * self.STEPS_PER_REV / 360))
         steps2 = int(round((target_t2 - current_t2) * self.STEPS_PER_REV / 360))
         max_steps = max(abs(steps1), abs(steps2))
-        interval = int(max_steps / (self.MAX_RPM * self.STEPS_PER_REV / 60) * 1000)
+        interval = math.ceil(max_steps / (self.MAX_RPM * self.STEPS_PER_REV / 60) * 1000)
         return -steps1, -steps2, interval

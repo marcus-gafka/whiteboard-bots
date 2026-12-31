@@ -1,6 +1,6 @@
 """FastAPI backend for the whiteboard-bot web UI.
 
-Started by app.py. The web app is the only front end and opens on the
+Started by app.py or desktop.py. The web app is the only front end and opens on the
 robot setup. Setup pages: the Spooler's geometry (/setup), a gearbox test
 (/gearbox) and setting the marker's zero (/zero). Draw pages, one per step:
 
@@ -8,11 +8,14 @@ robot setup. Setup pages: the Spooler's geometry (/setup), a gearbox test
    with cuts and flips) and save the ordered path as a trajectory, kept in
    the DXF's own units so any robot can draw it at its own size.
 2. Robot preview (/preview): pick a saved trajectory (or import a points
-   file) and a robot. The path is fitted to that robot's board and turned
+   file). The path is fitted to the robot's drawable area and turned
    into steps1/steps2/interval commands, previewed with the moving linkage.
    Nothing is sent to a robot from here.
 3. Live (/live): the only place a trajectory is sent to the robot, over USB
-   serial (or the simulated port), with run controls and status.
+   serial (or the simulated port), with run controls and the marker's position.
+
+The pages only use the Spooler. The API can also plan and run the other robots
+in pipeline.ROBOTS, by name.
 
 Drawings being ordered live in memory (a single local user is the expected
 setup); saved trajectories are JSON files in TRAJECTORY_DIR.
@@ -318,11 +321,6 @@ def _board(bot):
             "robot": pipeline.robot_geometry(bot)}
 
 
-@app.get("/api/robots")
-def list_robots():
-    return [{"name": name, **_board(_robot(name))} for name in pipeline.ROBOTS]
-
-
 def _setup_view(setup):
     bot = Spooler(setup)
     problems, bad_corners = bot.problems()
@@ -360,7 +358,7 @@ def save_setup(setup: SpoolerSetup):
 
 
 class PlanRequest(BaseModel):
-    robot: str
+    robot: str = Spooler.name
     points: int | None = None
 
 
@@ -402,10 +400,10 @@ SIMULATED_PORT = "simulated"
 RUNNER = RobotRunner()
 
 
-def _open_comms(port, baud, **options):
+def _open_comms(port, **options):
     if port == SIMULATED_PORT:
         return SimulatedComms
-    return lambda: SerialComms(port, baud, **options)
+    return lambda: SerialComms(port, c.SERIAL_BAUD, **options)
 
 
 @app.get("/api/ports")
@@ -422,18 +420,27 @@ def list_ports():
 
 class PortRequest(BaseModel):
     port: str
-    baud: int = c.DEFAULT_SERIAL_BAUD
 
 
 class RunRequest(PortRequest):
     trajectory: str
-    robot: str
+    robot: str = Spooler.name
     points: int | None = None
 
 
 @app.get("/api/run")
 def run_status():
     return RUNNER.status()
+
+
+@app.get("/api/run/position")
+def run_position():
+    """The board with the marker where the last acknowledged move left it (home
+    when nothing has moved it since zero was set)."""
+    position = RUNNER.position()
+    bot = _robot(position[0] if position else Spooler.name)
+    board = _board(bot)
+    return {"board": board, "pose": pipeline.link_pose(bot, *position[1:]) if position else board["robot"]["home"]}
 
 
 @app.post("/api/run")
@@ -447,7 +454,7 @@ def run_start(req: RunRequest):
     run_meta = {"kind": "draw", "trajectory": meta["id"], "name": meta["name"], "robot": bot.name,
                 "points": req.points, "port": req.port}
     RUNNER.start(p["commands"], [(t1, t2) for _, _, t1, t2 in p["trajectory"]],
-                 _open_comms(req.port, req.baud), bot.name, run_meta)
+                 _open_comms(req.port), bot.name, run_meta)
     return RUNNER.status()
 
 
@@ -480,7 +487,7 @@ def run_home(req: PortRequest):
     bot = _robot(robot_name)
     home = bot.ik(*bot.START_XY)
     command = bot.calc_steps(t1, t2, *home)
-    RUNNER.start([command], [home], _open_comms(req.port, req.baud), robot_name,
+    RUNNER.start([command], [home], _open_comms(req.port), robot_name,
                  {"kind": "home", "robot": robot_name, "port": req.port}, ends_at_home=True)
     return RUNNER.status()
 
@@ -499,13 +506,13 @@ def run_jog(req: JogRequest):
     marker is close."""
     if not (req.dx or req.dy):
         raise HTTPException(400, "Choose a distance to jog.")
-    bot = _robot("Spooler")
+    bot = _robot(Spooler.name)
     robot_name, *angles = RUNNER.position() or (bot.name, *bot.ik(*bot.START_XY))
     if robot_name != bot.name:
         raise HTTPException(409, f"The {robot_name} isn't at home. Return it home on the Live page before jogging the Spooler.")
     t1, t2 = angles
     n1, n2 = (a + d for a, d in zip(angles, bot.jog_angles(req.dx, req.dy)))
-    RUNNER.start([bot.calc_steps(t1, t2, n1, n2)], [(n1, n2)], _open_comms(req.port, req.baud), bot.name,
+    RUNNER.start([bot.calc_steps(t1, t2, n1, n2)], [(n1, n2)], _open_comms(req.port), bot.name,
                  {"kind": "jog", "name": "Jog", "robot": bot.name, "port": req.port})
     return RUNNER.status()
 
@@ -519,17 +526,18 @@ def run_mark_home():
 class GearboxRequest(PortRequest):
     spool_revs: float = Field(20, gt=0, le=200)
     spool_rpm: float = Field(20, gt=0)
-    microsteps: Literal[1, 2, 4, 8, 16, 32] = 16
+    motors: Literal["1", "2", "both"] = "1"
     cycles: int = Field(5, ge=1, le=1000)
 
 
 @app.post("/api/gearbox")
 def gearbox_start(req: GearboxRequest):
-    """Spin the spool forward and back. Pause and stop use /api/run/*."""
-    steps, speed, accel = gearbox.oscillation(req.spool_revs, req.spool_rpm, req.microsteps,
-                                              robot_setup.load(SETUP_FILE).spool_ratio)
-    RUNNER.start_oscillation(steps, speed, accel, req.cycles, _open_comms(req.port, req.baud, read_timeout=0.1),
-                             {"kind": "gearbox", "name": "Gearbox test", "robot": "Spooler", "port": req.port})
+    """Spin one or both spools forward and back. Pause and stop use /api/run/*."""
+    setup = robot_setup.load(SETUP_FILE)
+    steps, speed, accel = gearbox.oscillation(req.spool_revs, req.spool_rpm, setup.microsteps, setup.spool_ratio)
+    both = [steps if req.motors in (motor, "both") else 0 for motor in ("1", "2")]
+    RUNNER.start_oscillation(both, speed, accel, req.cycles, _open_comms(req.port, read_timeout=0.1),
+                             {"kind": "gearbox", "name": "Gearbox test", "robot": Spooler.name, "port": req.port})
     return RUNNER.status()
 
 

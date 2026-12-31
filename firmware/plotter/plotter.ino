@@ -4,8 +4,10 @@
 //
 // Commands, one per line at 9600 baud. Each move is answered with "DONE":
 //   <steps1> <steps2> <ms>        both motors, constant speed, over <ms>
-//   J <steps> <steps/s> <accel>   motor 1 only, with speed ramps (gearbox test)
-//   S                             ramp a J move down to a stop early
+//   T <steps1> <steps2> <steps/s> <accel>
+//                                 both motors, with speed ramps (gearbox test);
+//                                 the busier motor runs at <steps/s>
+//   S                             ramp a T move down to a stop early
 //   R                             release the motors (no holding torque)
 
 const byte STEP_PIN[2] = {2, 3};
@@ -37,6 +39,17 @@ void aim(byte m, long steps) {
   digitalWrite(DIR_PIN[m], steps >= 0 ? HIGH : LOW);
 }
 
+// One step of the busier motor; the other keeps pace.
+void stepBoth(const long n[2], long total, long err[2]) {
+  for (byte m = 0; m < 2; m++) {
+    err[m] -= n[m];
+    if (err[m] < 0) {
+      err[m] += total;
+      pulse(m);
+    }
+  }
+}
+
 void moveBoth(long s1, long s2, unsigned long ms) {
   aim(0, s1);
   aim(1, s2);
@@ -53,26 +66,23 @@ void moveBoth(long s1, long s2, unsigned long ms) {
   for (long i = 0; i < total; i++) {
     const unsigned long due = (unsigned long)(i * period);
     while (micros() - start < due) {}
-    for (byte m = 0; m < 2; m++) {
-      err[m] -= n[m];
-      if (err[m] < 0) {
-        err[m] += total;
-        pulse(m);
-      }
-    }
+    stepBoth(n, total, err);
   }
   while (micros() - start < ms * 1000UL) {}
 }
 
-void moveRamped(long steps, float top, float accel) {
-  aim(0, steps);
+void moveRamped(long s1, long s2, float top, float accel) {
+  aim(0, s1);
+  aim(1, s2);
   digitalWrite(ENABLE_PIN, LOW);
-  const long total = labs(steps);
+  const long n[2] = {labs(s1), labs(s2)};
+  const long total = max(n[0], n[1]);
   const float dv = accel / 1000;  // speed change per 1 ms update
   float v = min(MIN_SPEED, top);
   const float slowest = v;
   unsigned long period = 1000000.0 / v;
   unsigned long lastStep = micros(), lastUpdate = lastStep;
+  long err[2] = {total / 2, total / 2};
   long done = 0;
   bool stopping = false;
 
@@ -89,7 +99,7 @@ void moveRamped(long steps, float top, float accel) {
     }
     if (micros() - lastStep >= period) {
       lastStep += period;
-      pulse(0);
+      stepBoth(n, total, err);
       done++;
     }
   }
@@ -97,12 +107,13 @@ void moveRamped(long steps, float top, float accel) {
 
 void run(char *cmd) {
   char *p = cmd + 1;
-  if (cmd[0] == 'J') {
-    const long steps = strtol(p, &p, 10);
+  if (cmd[0] == 'T') {
+    const long s1 = strtol(p, &p, 10);
+    const long s2 = strtol(p, &p, 10);
     const long top = strtol(p, &p, 10);
     const long accel = strtol(p, &p, 10);
     if (top <= 0 || accel <= 0) return;
-    moveRamped(steps, top, accel);
+    moveRamped(s1, s2, top, accel);
   } else if (cmd[0] == 'R') {
     digitalWrite(ENABLE_PIN, HIGH);
   } else if (cmd[0] == '-' || isDigit(cmd[0])) {

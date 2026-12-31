@@ -13,7 +13,7 @@ class CommsTimeout(CommsError):
     """The robot didn't acknowledge a command in time."""
 
 
-def jog_seconds(steps, steps_per_sec, accel):
+def turn_seconds(steps, steps_per_sec, accel):
     """How long a ramped move takes: up to speed, cruise, back down."""
     steps = abs(steps)
     if steps < steps_per_sec ** 2 / accel:  # never reaches full speed
@@ -35,11 +35,12 @@ class CommsBase(abc.ABC):
         """
         self._command(f"{steps1} {steps2} {interval}\n", timeout)
 
-    def jog(self, steps: int, steps_per_sec: int, accel: int, timeout: float | None = None,
-            should_stop=lambda: False) -> None:
-        """Turn motor 1 with speed ramps. When should_stop() turns true the
-        motor is told to slow down and stop early."""
-        self._command(f"J {steps} {steps_per_sec} {accel}\n", timeout, should_stop)
+    def turn(self, steps1: int, steps2: int, steps_per_sec: int, accel: int, timeout: float | None = None,
+             should_stop=lambda: False) -> None:
+        """Turn one or both motors with speed ramps; the busier one runs at
+        steps_per_sec. When should_stop() turns true they are told to slow
+        down and stop early."""
+        self._command(f"T {steps1} {steps2} {steps_per_sec} {accel}\n", timeout, should_stop)
 
     def release(self, timeout: float | None = None) -> None:
         """Switch the motors off so they turn freely."""

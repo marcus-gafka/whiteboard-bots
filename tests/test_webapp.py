@@ -45,7 +45,7 @@ def test_pages_served():
     assert "Set zero here" in client.get("/zero").text
     assert "Robot Preview" in client.get("/preview").text
     live = client.get("/live").text
-    assert "No robot connected" in live and "Send to robot" in live
+    assert "Send to robot" in live
     assert "Send to robot" not in client.get("/preview").text
 
 
@@ -54,9 +54,24 @@ def test_browsers_revalidate_pages_and_scripts():
         assert client.get(url).headers["cache-control"] == "no-cache"
 
 
-def test_robots_and_samples_listed():
-    names = [r["name"] for r in client.get("/api/robots").json()]
-    assert set(names) == {"FiveBar", "Spooler", "TwoLink"}
+def test_pages_only_use_the_spooler():
+    for page in ("setup", "gearbox", "zero", "generator", "preview", "live"):
+        html = client.get(f"/{page}").text
+        assert 'id="robot"' not in html and "FiveBar" not in html and "TwoLink" not in html
+    tid = _save(_drawing()["drawing"])["id"]
+    assert client.post(f"/api/trajectories/{tid}/plan", json={"points": 20}).json()["robot"] == "Spooler"
+
+
+def test_position_follows_the_last_confirmed_move(monkeypatch):
+    server.RUNNER.mark_home()
+    view = client.get("/api/run/position").json()
+    assert view["pose"] == view["board"]["robot"]["home"]
+    bot = server.Spooler()
+    monkeypatch.setattr(server.RUNNER, "_position", ("Spooler", *bot.ik(12, 7)))
+    assert client.get("/api/run/position").json()["pose"][:2] == pytest.approx([12, 7], abs=1e-3)
+
+
+def test_samples_listed():
     assert "box.dxf" in client.get("/api/samples").json()
 
 

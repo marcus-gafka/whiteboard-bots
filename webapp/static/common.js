@@ -1,4 +1,4 @@
-// Helpers shared by the generator and robot preview pages.
+// Helpers shared by all the pages.
 const $ = (id) => document.getElementById(id);
 const SVGNS = "http://www.w3.org/2000/svg";
 
@@ -61,13 +61,8 @@ function fillTrajectorySelect(sel, list, selectId) {
   }));
   if (selectId && list.some(t => t.id === selectId)) sel.value = selectId;
 }
-async function fillRobotSelect(sel, selectName) {
-  const robots = await api("GET", "/api/robots");
-  sel.innerHTML = robots.map(r => `<option>${r.name}</option>`).join("");
-  if (robots.some(r => r.name === selectName)) sel.value = selectName;
-}
 
-// Running the robot (live and gearbox pages).
+// Running the robot (live, gearbox and zero pages).
 const ACTIVE = new Set(["connecting", "running", "paused", "stopping"]);
 async function fillPortSelect(sel) {
   const prev = sel.value;

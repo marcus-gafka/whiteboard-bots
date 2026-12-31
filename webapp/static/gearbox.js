@@ -1,5 +1,5 @@
-// Spins one spool gearbox back and forth to check a new build.
-const INPUTS = ["port", "refreshPorts", "revs", "rpm", "cycles", "microsteps"];
+// Spins one or both spool gearboxes back and forth to check a new build.
+const INPUTS = ["port", "refreshPorts", "revs", "rpm", "cycles", "motors"];
 let pollTimer = 0;
 
 async function loadPorts() {
@@ -52,8 +52,15 @@ async function act(path, body) {
 $("refreshPorts").onclick = loadPorts;
 $("start").onclick = () => act("/api/gearbox", {
   port: $("port").value, spool_revs: Number($("revs").value), spool_rpm: Number($("rpm").value),
-  cycles: Number($("cycles").value), microsteps: Number($("microsteps").value) });
+  cycles: Number($("cycles").value), motors: $("motors").value });
 $("stop").onclick = () => act("/api/run/stop");
 
+(async () => {
+  try {
+    const { microsteps, spool_ratio } = (await api("GET", "/api/setup")).setup;
+    $("fromSetup").textContent = `From Robot setup: ${microsteps === 1 ? "full step" : `1/${microsteps}`} microstepping, `
+      + `spool ratio ${fmtNum(spool_ratio)} : 1.`;
+  } catch (e) { showError(e.message); }
+})();
 loadPorts();
 poll();

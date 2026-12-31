@@ -12,7 +12,7 @@ acknowledged move, so after a stop or error the caller can tell the robot is
 import threading
 import time
 
-from comms.CommsBase import CommsError, CommsTimeout, jog_seconds
+from comms.CommsBase import CommsError, CommsTimeout, turn_seconds
 
 ACTIVE_STATES = {"connecting", "running", "paused", "stopping"}
 
@@ -42,7 +42,6 @@ class RobotRunner:
             s = dict(self._status)
             s["meta"] = dict(s["meta"])
             s["at_home"] = self._position is None
-            s["position_robot"] = self._position[0] if self._position else None
             return s
 
     def position(self):
@@ -61,8 +60,9 @@ class RobotRunner:
                      len(commands), open_comms, meta)
 
     def start_oscillation(self, steps, steps_per_sec, accel, cycles, open_comms, meta=None):
-        """Turn motor 1 forward then back by `steps`, `cycles` times. Unlike a
-        drawing, this can be stopped in the middle of a move."""
+        """Turn the motors forward then back by `steps` (one count per motor, 0
+        to leave it still), `cycles` times. Unlike a drawing, this can be
+        stopped in the middle of a move."""
         self._launch(self._oscillate, (steps, steps_per_sec, accel, cycles), 2 * cycles, open_comms, meta)
 
     def _launch(self, job, args, total, open_comms, meta):
@@ -159,13 +159,19 @@ class RobotRunner:
         return True
 
     def _oscillate(self, comms, steps, steps_per_sec, accel, cycles):
-        # Answered at once, so a missing or wrong firmware shows up before any motion.
-        comms.release(timeout=self.ACK_MARGIN_S)
-        timeout = jog_seconds(steps, steps_per_sec, accel) * 1.1 + self.ACK_MARGIN_S
+        # A turn of 0 steps is answered at once, so missing or old firmware shows up before any motion.
+        try:
+            comms.turn(0, 0, steps_per_sec, accel, timeout=self.ACK_MARGIN_S)
+        except CommsTimeout:
+            raise CommsError("The board didn't answer the gearbox test. Check that firmware/plotter/plotter.ino "
+                             "is uploaded and up to date.")
+        steps1, steps2 = steps
+        timeout = turn_seconds(max(abs(steps1), abs(steps2)), steps_per_sec, accel) * 1.1 + self.ACK_MARGIN_S
         for i in range(2 * cycles):
             if not self._may_continue():
                 break
-            comms.jog(-steps if i % 2 else steps, steps_per_sec, accel, timeout, self._stop.is_set)
+            sign = -1 if i % 2 else 1
+            comms.turn(sign * steps1, sign * steps2, steps_per_sec, accel, timeout, self._stop.is_set)
             if self._stop.is_set():
                 break
             self._set(index=i + 1)

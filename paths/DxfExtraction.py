@@ -168,8 +168,8 @@ def extract_geometries(doc, spacing):
                 skip("POLYLINE (mesh)")
                 continue
             vertices, bulges, closed, elevation = parts
-            # Straight runs keep their historical density; curved (bulge)
-            # segments use the same density as ARC entities.
+            # Straight runs need fewer points; curved (bulge) segments use
+            # the same density as ARC entities.
             pts = polyline_to_points(vertices, spacing * 3, bulges=bulges, closed=closed,
                                      arc_spacing=spacing * 2)
             geometries.append(_to_wcs(e, pts, elevation))

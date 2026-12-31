@@ -31,6 +31,11 @@
         <button id="refreshPorts" title="Rescan serial ports" aria-label="Rescan serial ports">↻</button>
       </div>
     </label>
+    <label class="field">Motor
+      <select id="motors">
+        <option value="1">Motor 1 (left)</option><option value="2">Motor 2 (right)</option><option value="both">Both at once</option>
+      </select>
+    </label>
     <label class="field">Spool turns each way
       <input id="revs" type="number" min="0.1" max="200" step="any" value="20">
     </label>
@@ -40,19 +45,14 @@
     <label class="field">Back-and-forth cycles
       <input id="cycles" type="number" min="1" max="1000" step="1" value="5">
     </label>
-    <label class="field">Microstepping <span class="hint">Must match the jumpers under the motor driver</span>
-      <select id="microsteps">
-        <option value="1">Full step</option><option value="2">1/2</option><option value="4">1/4</option>
-        <option value="8">1/8</option><option value="16" selected>1/16</option><option value="32">1/32</option>
-      </select>
-    </label>
+    <p class="note" id="fromSetup"></p>
 
     <div id="error" class="error" hidden></div>
     <div class="row">
       <button id="start" class="primary grow">Start</button>
       <button id="stop" class="grow" hidden>Stop</button>
     </div>
-    <p class="note">Take the cable off the spool first. Stop slows the motor down right away; for an emergency, cut the motor supply.</p>
+    <p class="note">Take the cables off the spools first. Stop slows the motors down right away; for an emergency, cut the motor supply.</p>
   </aside>
 
   <main>

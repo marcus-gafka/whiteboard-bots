@@ -91,12 +91,9 @@ def test_full_ratio_is_string_per_motor_turn_and_drives_the_steps():
     assert -steps == pytest.approx((there - home) / ratio * 200 * 8, abs=0.51)
 
 
-def test_setup_file_from_an_older_version_still_loads(setup_file):
+def test_setup_file_with_missing_or_unknown_values_still_loads(setup_file):
     setup_file.write_text('{"spool_offset_x": 1.653, "draw_width": 20}')
     assert robot_setup.load(str(setup_file)) == SpoolerSetup(draw_width=20)
-    for old_default in (0.0, 10.995574):
-        setup_file.write_text(f'{{"spool_pitch": {old_default}}}')
-        assert robot_setup.load(str(setup_file)) == SpoolerSetup()
 
 
 def test_points_above_or_outside_the_idlers_are_unreachable():
@@ -112,13 +109,12 @@ def test_api_saves_and_everything_uses_it(setup_file):
     assert client.get("/api/setup").json()["setup"]["draw_width"] == 30   # checking doesn't save
     assert client.put("/api/setup", json=new).status_code == 200
     assert robot_setup.load(str(setup_file)).draw_width == 20
-    robots = {r["name"]: r for r in client.get("/api/robots").json()}
-    assert robots["Spooler"]["width"] == 20 and robots["FiveBar"]["width"] == 10
+    assert client.get("/api/run/position").json()["board"]["width"] == 20
 
 
 def test_unusable_setups_are_not_saved(setup_file):
     base = client.get("/api/setup").json()["setup"]
-    for bad in ({"spool_diameter": 0}, {"board_width": 10}, {"draw_width": 34}, {"idler_offset_y": 20.8}, {"spool_diameter": 6}, {"spool_pitch": 0}, {"spool_pitch": 11}):
+    for bad in ({"spool_diameter": 0}, {"board_width": 10}, {"draw_width": 34}, {"idler_offset_y": 20.8}, {"spool_diameter": 6}, {"spool_pitch": 0}, {"spool_pitch": 11}, {"drawing_speed": 0}, {"drawing_speed": 43}):
         assert client.put("/api/setup", json={**base, **bad}).status_code == 400, bad
     assert not setup_file.exists()
     view = client.post("/api/setup/check", json={**base, "idler_offset_y": 20.8}).json()
@@ -138,7 +134,7 @@ def test_broken_setup_file_is_reported(setup_file):
     setup_file.write_text("{oops")
     with pytest.raises(SetupError, match="robot_setup.json"):
         robot_setup.load(str(setup_file))
-    assert client.get("/api/robots").status_code == 400
+    assert client.get("/api/run/position").status_code == 400
 
 
 def _taut_string(bot, side, x, y, n=20000):
@@ -189,3 +185,18 @@ def test_jog_moves_the_pen_the_way_it_says(step):
     bot = Spooler()
     tip = bot.apply_inverse_board_offset(*bot.fk(*bot.jog_angles(*step))["tip"])
     assert tip == pytest.approx(step, abs=1e-4)
+
+
+def test_drawing_speed_sets_the_pace():
+    slow, fast = Spooler(SpoolerSetup(drawing_speed=5)), Spooler(SpoolerSetup(drawing_speed=20))
+    assert slow.calc_steps(0, 0, 360, 90)[2] == pytest.approx(12000, abs=1)    # one spool turn at 5 RPM
+    assert fast.calc_steps(0, 0, 360, 90)[2] == pytest.approx(3000, abs=1)
+    with pytest.raises(SetupError, match="42.8 RPM"):
+        SpoolerSetup(drawing_speed=43).check()
+
+
+def test_short_moves_never_go_faster_than_the_drawing_speed():
+    bot = Spooler(SpoolerSetup(drawing_speed=40))
+    for steps in range(1, 30):
+        _, _, ms = bot.calc_steps(0, 0, steps * 360 / bot.STEPS_PER_REV, 0)
+        assert steps / ms * 1000 <= 40 * bot.STEPS_PER_REV / 60 + 1e-6

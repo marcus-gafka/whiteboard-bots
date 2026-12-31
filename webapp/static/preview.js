@@ -1,5 +1,5 @@
-// Step 2: pick a saved trajectory (or import a points file) and a robot. The
-// server fits the drawing to that robot's board and computes the
+// Step 2: pick a saved trajectory (or import a points file). The server fits
+// the drawing to the robot's drawable area and computes the
 // steps1/steps2/interval commands; this page animates them with the moving
 // linkage. Nothing is sent to a robot from here (that's the Live page).
 let result = null;      // last /plan response being previewed
@@ -12,7 +12,6 @@ let play = null;        // per-preview timeline, built by buildTimeline()
 // ---------------------------------------------------------------- inputs
 async function init() {
   try {
-    await fillRobotSelect($("robot"));
     fillTrajectories(await api("GET", "/api/trajectories"), new URLSearchParams(location.search).get("t"));
   } catch (e) { showError("Could not reach the server."); }
 }
@@ -50,7 +49,6 @@ $("importFile").onchange = async () => {
 };
 
 $("trajectory").onchange = selectionChanged;
-$("robot").onchange = refresh;
 $("points").onchange = refresh;
 $("deleteTraj").onclick = async () => {
   const id = $("trajectory").value, name = $("trajectory").selectedOptions[0]?.textContent;
@@ -65,7 +63,7 @@ $("deleteTraj").onclick = async () => {
 async function refresh() {
   const id = $("trajectory").value;
   if (!id) return;
-  const body = { robot: $("robot").value };
+  const body = {};
   if ($("points").value) body.points = Number($("points").value);
   const seq = ++planSeq;
   document.body.style.cursor = "progress";
@@ -112,14 +110,14 @@ function renderPreview() {
   setStats([
     ["Trajectory", t.name],
     ["Order", MODE_LABELS[t.mode] || t.mode],
-    ["Robot", `${r.robot} (${fmtNum(b.width)} × ${fmtNum(b.height)} drawable)`],
+    ["Drawable area", `${fmtNum(b.width)} × ${fmtNum(b.height)} in`],
     ["Pieces", r.pieces.length],
     ["Travel between pieces", fmtNum(travelLength(b.start, r.pieces))],
     ["Points", `${n.toLocaleString()} of ${r.total_points.toLocaleString()}`],
     ["Est. draw time", r.rows.length ? fmtDuration(r.duration_ms) : "—"],
   ]);
   if (r.unreachable.length)
-    showError(`${r.unreachable.length} point(s) are outside ${r.robot}'s reach (red dots). No commands were generated.`);
+    showError(`${r.unreachable.length} point(s) are outside the robot's reach (red dots). No commands were generated.`);
 
   const hasRows = r.rows.length > 0;
   $("player").hidden = !hasRows;
@@ -210,7 +208,7 @@ $("download").onclick = () => {
     ...r.rows.map(row => row.map((v, i) => i < 4 ? v.toFixed(3) : v).join("\t"))];
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/plain" }));
-  a.download = `${r.robot}_${r.trajectory.name.replace(/[^\w.-]+/g, "_")}_${r.path.length}.txt`;
+  a.download = `${r.trajectory.name.replace(/[^\w.-]+/g, "_")}_${r.path.length}.txt`;
   a.click();
   URL.revokeObjectURL(a.href);
 };

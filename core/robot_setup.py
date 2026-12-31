@@ -12,9 +12,7 @@ def load(path):
     try:
         with open(path) as f:
             data = json.load(f)
-        if data.get("spool_pitch") in (0, 10.995574):  # defaults of earlier versions
-            del data["spool_pitch"]
-        # Values the setup no longer has are ignored; missing ones get defaults.
+        # Unknown values are ignored; missing ones get defaults.
         setup = SpoolerSetup(**{f.name: data[f.name] for f in fields(SpoolerSetup) if f.name in data})
         setup.check()
         return setup

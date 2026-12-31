@@ -1,9 +1,8 @@
 # Whiteboard Bots
 
-Turns DXF drawings into stepper-motor trajectories for three drawing robots
-(Spooler, FiveBar, TwoLink). The robots are controlled only through the web app.
-The Spooler is the "Spool Drawer" project: a pen hung from two cable spools. Its
-CAD is in [Onshape](https://cad.onshape.com/documents/a0f8b2d94605e6b5e638534e/w/6cbf2d210ba51717f1379bd4/e/fe78e016740aa415ca81cb47).
+Turns DXF drawings into stepper-motor trajectories for the Spooler, and draws them on a
+whiteboard. The robot is controlled only through the web app. The Spooler is the "Spool Drawer"
+project: a pen hung from two cable spools. Its CAD is in [Onshape](https://cad.onshape.com/documents/a0f8b2d94605e6b5e638534e/w/6cbf2d210ba51717f1379bd4/e/fe78e016740aa415ca81cb47).
 
 ## Setup
 
@@ -12,20 +11,29 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
+`robots/` also has the kinematics of two other robots, FiveBar and TwoLink. The web app doesn't show them.
+
 ## Web app
+
+Click the **Whiteboard Bots** icon in the taskbar. It runs `desktop.py`, which opens the app in its
+own Chrome window. Closing the window stops the app, unless the robot is running or the marker isn't
+at zero. Then it keeps running in the background, so it doesn't forget where the marker is, and the
+icon opens it again.
+
+To run it from a terminal and a browser tab instead (http://127.0.0.1:8000):
 
 ```bash
 .venv/bin/python app.py
 ```
 
-This opens http://127.0.0.1:8000 in the browser. The app opens on
+The app opens on
 **Robot setup**. Its pages are in two groups: **Setup** (Robot setup, Gearbox test, Set zero) and
 **Draw**, with one page per step:
 
 **1 · Trajectory generator** (`/generator`): upload a DXF (or pick a sample from `.DXFS/`) and press
 **Load drawing**. Ordering happens in the DXF's own units, with no robot chosen yet, so one
-trajectory can later be drawn by any robot at any size. The pen starts at the drawing's
-bottom-left corner (★), which is where every robot's home lands once the drawing is fitted.
+trajectory can later be drawn at any size. The pen starts at the drawing's
+bottom-left corner (★), which is where home lands once the drawing is fitted.
 
 Chevrons (›) along each piece show the direction the pen draws it.
 
@@ -42,23 +50,23 @@ Chevrons (›) along each piece show the direction the pen draws it.
 
 **2 · Robot preview** (`/preview`): pick a saved trajectory, or **Import points…** from a
 `.txt` / `.csv` (x, y per line; a blank line starts a new piece; header lines are skipped) or
-a trajectory `.json`. Imports are saved as trajectories too. Choose a robot and a point
-count: the drawing is scaled to fill that robot's board and turned into
+a trajectory `.json`. Imports are saved as trajectories too. Choose a point
+count: the drawing is scaled to fill the drawable area and turned into
 `steps1 steps2 interval` commands. Watch it draw at the robot's real timing (the pen and
 linkage are interpolated within each move, so playback is smooth at any speed and the
 slider scrubs by time) and download the commands as a tab-separated `.txt`. ✕ deletes the
 selected saved trajectory. Nothing is sent to a robot from this page.
 
-**3 · Live** (`/live`): the only place a trajectory is sent to the robot (below). The live
-view of the robot's state isn't built yet; it shows "No robot connected".
+**3 · Live** (`/live`): the only place a trajectory is sent to the robot (below). The
+picture shows the marker where the last move the robot confirmed left it.
 
 ### Sending to the robot (USB serial)
 
-On the Live page, pick the trajectory, robot and point count, then use **Send to robot**. Pick the port
-(only USB serial devices are listed; ↻ rescans) and baud rate (default 9600), then
+On the Live page, pick the trajectory and point count, then use **Send to robot**. Pick the port
+(only USB serial devices are listed; ↻ rescans), then
 **Start drawing**. Pause and Stop take effect after the move in progress.
 
-- The protocol is unchanged: one `steps1 steps2 interval` line per move, and the firmware
+- Each move is one `steps1 steps2 interval` line at 9600 baud, and the firmware
   replies `DONE`. If no `DONE` arrives within the move's duration plus 5 s, the run stops
   with an error.
 - Every drawing assumes the pen starts at home (★). After a run ends or is stopped, the app
@@ -93,6 +101,8 @@ test pages use.
   per motor microstep.
 - Each cable leaves the outer side of its spool, goes over the top of its idler and around the
   outer side, and runs down to the pen. The wrap around the idler counts towards the cable length.
+- **Drawing speed** is the RPM of the faster spool, for drawings, jogs and returning home. Moves start
+  at full speed without a ramp, so raise it a little at a time. The Uno's limit is 8000 steps/s.
 - Saving is refused while the robot is running or the pen isn't at home.
 
 The drawable area starts as 30 × 18 in, with Board → Drawing at (3, 3).
@@ -107,19 +117,19 @@ switches the motors off. The first connection after plugging in the USB cable st
 
 ## Gearbox test
 
-The **Gearbox test** page (`/gearbox`) turns one spool forward and back to check a new
-gearbox. The defaults are 20 spool turns each way at 20 RPM. The gears are 12T on the motor
+The **Gearbox test** page (`/gearbox`) turns either spool, or both at once, forward and back
+to check a new gearbox. The defaults are 20 spool turns each way at 20 RPM. The gears are 12T on the motor
 and 42T on the spool (3.5:1), so that is 70 motor turns.
 
-You need an Uno R3 (or Mega 2560), a STEP/DIR stepper driver (A4988, DRV8825, TMC2208...)
+You need an Uno R3 (or Mega 2560), a STEP/DIR stepper driver (A4988, DRV8825, TMC2208...) per motor
 and a separate motor supply, usually 12 V. The board can't power the motor itself.
 
-| Uno / Mega | Driver |
-|---|---|
-| D2 | STEP |
-| D5 | DIR |
-| D8 | EN |
-| 5V, GND | VDD, GND (logic) |
+| Driver | Motor 1 (left) | Motor 2 (right) |
+|---|---|---|
+| STEP | D2 | D3 |
+| DIR | D5 | D6 |
+| EN | D8 | D8 |
+| VDD, GND (logic) | 5V, GND | 5V, GND |
 
 - On a bare A4988 or DRV8825, join RESET and SLEEP. On an A4988, tie MS1, MS2 and MS3 to 5V
   for 1/16 steps. The DRV8825's equivalent (M2 to 5V only) is also 1/16.
@@ -130,17 +140,18 @@ and a separate motor supply, usually 12 V. The board can't power the motor itsel
 - Set the driver's current limit before the first run.
 - **Never connect or disconnect the motor while the driver is powered.** It kills the driver.
 
-A CNC Shield uses the same pins: put the driver in the X socket.
+A CNC Shield uses the same pins: motor 1's driver goes in the X socket and motor 2's in Y.
 
-Load `firmware/plotter/plotter.ino` with the Arduino IDE (board: Arduino Uno). Close its
+Load `firmware/plotter/plotter.ino` (again after it changes) with the Arduino IDE (board: Arduino Uno). Close its
 Serial Monitor before starting a test, because only one program can use the port.
 
-The test uses the spool ratio from the **Robot setup** page.
+The test uses the spool ratio and microstepping from the **Robot setup** page.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
+| `app.py`, `desktop.py` | Start the web app in a browser tab, or in its own window |
 | `core/pipeline.py` | Processing pipeline (DXF → fitted, ordered points → trajectory, linkage poses) |
 | `core/trajectory_store.py` | Saved trajectories (`.TRAJECTORIES/*.json`) |
 | `core/runner.py` | Background sender that streams moves to the robot |

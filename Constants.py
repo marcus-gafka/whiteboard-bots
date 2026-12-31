@@ -15,4 +15,4 @@ class Constants:
 
     # Wire protocol: the firmware replies with this line after each move.
     ACK_TOKEN = "DONE"
-    DEFAULT_SERIAL_BAUD = 9600
+    SERIAL_BAUD = 9600  # fixed in the firmware

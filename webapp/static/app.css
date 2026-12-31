@@ -27,6 +27,9 @@ h1 { font-size: 17px; margin: 0; }
 .hint { font-weight: 400; color: var(--muted); font-size: 12px; }
 select, input[type=number], input[type=text] { font: inherit; padding: 7px 9px; border: 1px solid var(--border);
         border-radius: 6px; background: var(--bg); color: var(--text); }
+/* No up/down arrows in number boxes. */
+input[type=number] { appearance: textfield; -moz-appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { appearance: none; -webkit-appearance: none; margin: 0; }
 .drop { border: 1.5px dashed var(--border); border-radius: 8px; padding: 14px; text-align: center;
         color: var(--muted); cursor: pointer; transition: border-color .15s; }
 .drop.over, .drop:hover { border-color: var(--accent); }
