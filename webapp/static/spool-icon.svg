@@ -1,0 +1,10 @@
+<!-- The left spool and idler, to scale: 18 units per inch, from robots/Spooler.py. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#000"/>
+  <g fill="#2ecc5a">
+    <circle cx="76.63" cy="56.84" r="31.5"/>
+    <circle cx="28.87" cy="93.66" r="9"/>
+  </g>
+  <circle cx="76.63" cy="56.84" r="7"/>
+  <circle cx="28.87" cy="93.66" r="2.5"/>
+</svg>
