@@ -128,3 +128,15 @@ def test_parse_points_json_forms():
 def test_parse_points_rejects_unusable_input(bad):
     with pytest.raises(pipeline.PipelineError):
         pipeline.parse_points(bad)
+
+
+@pytest.mark.parametrize("name", list(pipeline.ROBOTS))
+def test_rounding_to_whole_steps_never_adds_up(name):
+    bot = pipeline.make_robot(name)
+    path = [(1 + 5 * i / 50000, 1 + 4 * i / 50000) for i in range(50001)]   # far less than a step per move
+    trajectory, commands = pipeline.build_trajectory(bot, path)
+    home, sent = bot.ik(*bot.START_XY), [0, 0]
+    for (_, _, *angles), command in zip(trajectory, commands):
+        for m in (0, 1):
+            sent[m] -= command[m]
+            assert abs(sent[m] - (angles[m] - home[m]) * bot.STEPS_PER_REV / 360) <= 1 + 1e-6

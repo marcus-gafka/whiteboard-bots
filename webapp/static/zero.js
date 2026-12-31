@@ -1,7 +1,7 @@
 // Jogs the marker to the bottom left of the drawing area and records that as
 // zero (pen home), where every drawing starts.
 const jogs = [...document.querySelectorAll(".jog button")];
-let pollTimer = 0, justSet = false;
+let justSet = false;
 
 function describe(run) {
   if (!run) return "The app isn't running.";
@@ -21,35 +21,18 @@ function render(run) {
   for (const b of jogs) b.disabled ||= !$("port").value;
 }
 
-async function poll() {
-  clearTimeout(pollTimer);
-  let run = null;
-  try { run = await api("GET", "/api/run"); } catch { /* shown as not running */ }
-  render(run);
-  clearTimeout(pollTimer);
-  pollTimer = setTimeout(poll, run && ACTIVE.has(run.state) ? 200 : 2000);
-}
-
-async function act(path, body) {
-  showError("");
-  for (const b of [...jogs, $("setZero")]) b.disabled = true;
-  let ok = true;
-  try { await api("POST", path, body); }
-  catch (e) { ok = false; showError(e.message); }
-  if (ok && path.endsWith("mark-home")) justSet = true;
-  poll();
+const { poll, act } = watchRun(render);
+function send(path, body) {
+  for (const b of [...jogs, $("setZero")]) b.disabled = true;   // until the next status
+  return act(path, body);
 }
 for (const b of jogs) b.onclick = () => {
   const d = Number($("distance").value);
-  act("/api/run/jog", { port: $("port").value, dx: d * b.dataset.x, dy: d * b.dataset.y });
+  send("/api/run/jog", { port: $("port").value, dx: d * b.dataset.x, dy: d * b.dataset.y });
 };
-$("setZero").onclick = () => act("/api/run/mark-home");
+$("setZero").onclick = async () => { justSet = await send("/api/run/mark-home"); };
 
-async function loadPorts() {
-  try { await fillPortSelect($("port")); }
-  catch (e) { showError(e.message); }
-}
-$("refreshPorts").onclick = loadPorts;
+$("refreshPorts").onclick = async () => { await loadPorts(); poll(); };
 
 (async () => {
   await loadPorts();

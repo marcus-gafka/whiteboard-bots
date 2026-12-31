@@ -10,20 +10,7 @@
 <div class="app setup-page">
   <aside>
     <h1>Whiteboard Bots</h1>
-    <nav class="steps">
-      <div role="group" aria-labelledby="navSetup">
-        <h2 id="navSetup">Setup</h2>
-        <a href="/setup" aria-current="page">Robot setup</a>
-        <a href="/gearbox">Gearbox test</a>
-        <a href="/zero">Set zero</a>
-      </div>
-      <div role="group" aria-labelledby="navDraw">
-        <h2 id="navDraw">Draw</h2>
-        <a href="/generator">1 · Trajectory generator</a>
-        <a href="/preview">2 · Robot preview</a>
-        <a href="/live">3 · Live</a>
-      </div>
-    </nav>
+    <nav class="steps" id="nav"></nav>
     <form id="form" class="setup">
       <div class="line" title="Width and height"><span>Whiteboard size</span>
         <span class="value">(<input name="board_width" aria-label="Whiteboard size x" type="text" inputmode="decimal" autocomplete="off">, <input name="board_height" aria-label="Whiteboard size y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>

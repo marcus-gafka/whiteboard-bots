@@ -62,11 +62,16 @@ class Robot(abc.ABC):
         """Fixed (motor-mounted) points of the linkage, in robot coordinates."""
 
     def calc_steps(self, current_t1, current_t2, target_t1, target_t2):
-        """(steps1, steps2, interval_ms) for one move. Steps are negated to
+        """(steps1, steps2, interval_ms) for one move. Each angle is rounded to
+        its own whole step from home, not the move between them, so rounding
+        never adds up over a drawing. Steps are negated to
         match the motors' wiring; the interval runs the busier motor at full speed (rounded
         up to a whole ms, so short moves never go faster)."""
-        steps1 = int(round((target_t1 - current_t1) * self.STEPS_PER_REV / 360))
-        steps2 = int(round((target_t2 - current_t2) * self.STEPS_PER_REV / 360))
+        def step(angle):
+            return round(angle * self.STEPS_PER_REV / 360)
+
+        steps1 = step(target_t1) - step(current_t1)
+        steps2 = step(target_t2) - step(current_t2)
         max_steps = max(abs(steps1), abs(steps2))
         interval = math.ceil(max_steps / (self.MAX_RPM * self.STEPS_PER_REV / 60) * 1000)
         return -steps1, -steps2, interval

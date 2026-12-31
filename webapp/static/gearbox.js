@@ -1,19 +1,5 @@
 // Spins one or both spool gearboxes back and forth to check a new build.
 const INPUTS = ["port", "refreshPorts", "revs", "rpm", "cycles", "motors"];
-let pollTimer = 0;
-
-async function loadPorts() {
-  try { await fillPortSelect($("port")); }
-  catch (e) { showError(e.message); }
-}
-
-async function poll() {
-  clearTimeout(pollTimer);
-  let run = null;
-  try { run = await api("GET", "/api/run"); } catch { /* shown as disconnected */ }
-  render(run);
-  pollTimer = setTimeout(poll, run && ACTIVE.has(run.state) ? 300 : 2000);
-}
 
 function describe(run) {
   if (!run) return "The app isn't running";
@@ -43,13 +29,8 @@ function render(run) {
   for (const id of INPUTS) $(id).disabled = active;
 }
 
-async function act(path, body) {
-  showError("");
-  try { await api("POST", path, body); }
-  catch (e) { showError(e.message); }
-  poll();
-}
-$("refreshPorts").onclick = loadPorts;
+const { poll, act } = watchRun(render);
+$("refreshPorts").onclick = () => loadPorts();
 $("start").onclick = () => act("/api/gearbox", {
   port: $("port").value, spool_revs: Number($("revs").value), spool_rpm: Number($("rpm").value),
   cycles: Number($("cycles").value), motors: $("motors").value });

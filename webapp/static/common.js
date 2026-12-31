@@ -10,6 +10,13 @@ function el(tag, attrs = {}, parent) {
 }
 const ptsAttr = (pts) => pts.map(p => p.join(",")).join(" ");
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+// The menu on every page.
+const PAGES = [["Setup", [["/setup", "Robot setup"], ["/gearbox", "Gearbox test"], ["/zero", "Set zero"]]],
+               ["Draw", [["/generator", "1 · Trajectory generator"], ["/preview", "2 · Robot preview"], ["/live", "3 · Live"]]]];
+$("nav").innerHTML = PAGES.map(([group, links]) => `<div role="group" aria-labelledby="nav${group}"><h2 id="nav${group}">${group}</h2>${
+  links.map(([url, name]) => `<a href="${url}"${url === location.pathname ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</div>`).join("");
+
 function showError(msg, id = "error") { $(id).textContent = msg || ""; $(id).hidden = !msg; }
 function fmtDuration(ms) {
   const s = Math.round(ms / 1000), m = Math.floor(s / 60);
@@ -64,12 +71,38 @@ function fillTrajectorySelect(sel, list, selectId) {
 
 // Running the robot (live, gearbox and zero pages).
 const ACTIVE = new Set(["connecting", "running", "paused", "stopping"]);
-async function fillPortSelect(sel) {
-  const prev = sel.value;
-  const ports = await api("GET", "/api/ports");
+// Fills the page's port menu, keeping the chosen port.
+async function loadPorts(errorId = "error") {
+  const sel = $("port"), prev = sel.value;
+  let ports;
+  try { ports = await api("GET", "/api/ports"); }
+  catch (e) { return showError(e.message, errorId); }
   sel.innerHTML = ports.map(p =>
     `<option value="${p.device}">${p.device === "simulated" ? p.description : `${p.device} — ${p.description}`}</option>`).join("");
   if (ports.some(p => p.device === prev)) sel.value = prev;
+}
+// Keeps `render` up to date with the run status (null when the app isn't
+// answering): often while a run is active, slowly otherwise, since a run may be
+// started or finish on another page. act() sends a command and says if it worked.
+function watchRun(render, errorId = "error") {
+  let timer = 0;
+  async function poll() {
+    clearTimeout(timer);
+    let run = null;
+    try { run = await api("GET", "/api/run"); } catch { /* render shows it */ }
+    await render(run);
+    clearTimeout(timer);
+    timer = setTimeout(poll, run && ACTIVE.has(run.state) ? 300 : 2000);
+  }
+  async function act(path, body) {
+    let error = "";
+    showError("", errorId);
+    try { await api("POST", path, body); } catch (e) { error = e.message; }
+    showError(error, errorId);
+    poll();
+    return !error;
+  }
+  return { poll, act };
 }
 
 // ---------------------------------------------------------------- drawing

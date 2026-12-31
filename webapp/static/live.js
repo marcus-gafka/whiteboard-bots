@@ -3,7 +3,6 @@
 // and start / pause / stop the run. The picture shows the marker where the
 // last move the robot confirmed left it.
 let run = null;          // last /api/run status
-let pollTimer = 0;
 let picture = null;      // the board on screen: { key, robot, marker }
 
 async function init() {
@@ -14,27 +13,11 @@ async function init() {
     if (!list.length) showError("No saved trajectories yet. Create one in the Trajectory generator.", "runError");
   } catch (e) { showError("Could not reach the server.", "runError"); }
   if (q.get("points") !== null) $("points").value = q.get("points");
-  await loadPorts();
-  pollRun();
+  await loadPorts("runError");
+  poll();
 }
 
-async function loadPorts() {
-  try { await fillPortSelect($("port")); }
-  catch (e) { showError(e.message, "runError"); }
-  renderRun();
-}
-$("refreshPorts").onclick = loadPorts;
-
-// Polls quickly while a run is active, slowly otherwise (a run may be started
-// or finish elsewhere).
-async function pollRun() {
-  clearTimeout(pollTimer);
-  try { run = await api("GET", "/api/run"); } catch { run = null; }
-  renderRun();
-  await showPosition();
-  clearTimeout(pollTimer);
-  pollTimer = setTimeout(pollRun, run && ACTIVE.has(run.state) ? 300 : 2000);
-}
+$("refreshPorts").onclick = async () => { await loadPorts("runError"); poll(); };
 
 async function showPosition() {
   let view;
@@ -58,7 +41,8 @@ async function showPosition() {
   $("where").textContent = `Marker ${run?.at_home ? "assumed at home" : "last confirmed"}: (${fmtNum(pose[0])}, ${fmtNum(pose[1])}) in from home`;
 }
 
-function renderRun() {
+async function renderRun(status) {
+  run = status;
   const s = run;
   const active = !!s && ACTIVE.has(s.state);
   const showBox = !!s && s.state !== "idle";
@@ -85,20 +69,17 @@ function renderRun() {
   $("runStop").disabled = s?.state === "stopping";
   for (const id of ["port", "refreshPorts", "runHome", "markHome", "trajectory", "points"])
     $(id).disabled = active;
+  await showPosition();
 }
 
-async function runAction(path, body) {
-  try { run = await api("POST", path, body); showError("", "runError"); }
-  catch (e) { showError(e.message, "runError"); }
-  pollRun();
-}
+const { poll, act } = watchRun(renderRun, "runError");
 const portBody = () => ({ port: $("port").value });
-$("runStart").onclick = () => runAction("/api/run", {
+$("runStart").onclick = () => act("/api/run", {
   trajectory: $("trajectory").value,
   points: $("points").value ? Number($("points").value) : null, ...portBody() });
-$("runPause").onclick = () => runAction(run?.state === "paused" ? "/api/run/resume" : "/api/run/pause");
-$("runStop").onclick = () => runAction("/api/run/stop");
-$("runHome").onclick = () => runAction("/api/run/home", portBody());
-$("markHome").onclick = () => runAction("/api/run/mark-home");
+$("runPause").onclick = () => act(run?.state === "paused" ? "/api/run/resume" : "/api/run/pause");
+$("runStop").onclick = () => act("/api/run/stop");
+$("runHome").onclick = () => act("/api/run/home", portBody());
+$("markHome").onclick = () => act("/api/run/mark-home");
 
 init();
