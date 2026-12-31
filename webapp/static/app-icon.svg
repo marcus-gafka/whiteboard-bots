@@ -9,6 +9,6 @@
     </g>
     <circle cx="76.63" cy="56.84" r="7"/>
     <circle cx="28.87" cy="93.66" r="2.5"/>
-    <path d="M49.48 40.87 21.11 89.1A9 9 0 0 0 20.05 95.47L27.1 130" fill="none" stroke="#ffc72c" stroke-width="3.5"/>
+    <path d="M49.48 40.87 21.11 89.1A9 9 0 0 0 20.05 95.47L27.1 130" fill="none" stroke="#ffc72c" stroke-width="3.5" stroke-linecap="round"/>
   </g>
 </svg>
