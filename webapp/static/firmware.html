@@ -4,28 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Upload firmware · Whiteboard Bots</title>
-<link rel="stylesheet" href="/static/app.css?v=10">
+<link rel="stylesheet" href="/static/app.css?v=18">
 </head>
 <body>
 <div class="app">
   <aside>
     <h1>Whiteboard Bots</h1>
     <nav class="steps" id="nav"></nav>
+    <div class="controls">
+      <label class="field">Port
+        <div class="row">
+          <select id="port"></select>
+          <button id="refreshPorts" title="Rescan serial ports" aria-label="Rescan serial ports">↻</button>
+        </div>
+      </label>
+      <label class="field">Board
+        <select id="board"><option value="uno">Arduino Uno</option><option value="mega">Arduino Mega 2560</option></select>
+      </label>
 
-    <label class="field">Port
-      <div class="row">
-        <select id="port"></select>
-        <button id="refreshPorts" title="Rescan serial ports" aria-label="Rescan serial ports">↻</button>
-      </div>
-    </label>
-    <label class="field">Board
-      <select id="board"><option value="uno">Arduino Uno</option><option value="mega">Arduino Mega 2560</option></select>
-    </label>
-
-    <div id="error" class="error" style="white-space: pre-wrap; overflow-wrap: anywhere" hidden></div>
-    <button id="upload" class="primary" disabled>Upload</button>
-    <p class="note">Puts the robot's program on the Arduino. Do this once for a new board, and again when the app is updated with new firmware.</p>
-    <p class="note">Uploading switches the motors off, so hold the marker or take it off first, and set zero again afterwards.</p>
+      <div id="error" class="error" style="white-space: pre-wrap; overflow-wrap: anywhere" hidden></div>
+      <button id="upload" class="primary" disabled>Upload</button>
+      <p class="note">Puts the robot's program on the Arduino. Do this once for a new board, and again when the app is updated with new firmware.</p>
+      <p class="note">Uploading switches the motors off, so hold the marker or take it off first, and set zero again afterwards.</p>
+    </div>
   </aside>
 
   <main>
@@ -33,7 +34,7 @@
     <div class="bar"><div id="bar"></div></div>
   </main>
 </div>
-<script src="/static/common.js?v=10"></script>
-<script src="/static/firmware.js?v=10"></script>
+<script src="/static/common.js?v=18"></script>
+<script src="/static/firmware.js?v=18"></script>
 </body>
 </html>

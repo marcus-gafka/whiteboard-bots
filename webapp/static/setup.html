@@ -4,59 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot setup · Whiteboard Bots</title>
-<link rel="stylesheet" href="/static/app.css?v=10">
+<link rel="stylesheet" href="/static/app.css?v=18">
 </head>
 <body>
-<div class="app setup-page">
+<div class="app">
   <aside>
     <h1>Whiteboard Bots</h1>
     <nav class="steps" id="nav"></nav>
-    <form id="form" class="setup">
-      <div class="line" title="Width and height"><span>Whiteboard size</span>
-        <span class="value">(<input name="board_width" aria-label="Whiteboard size x" type="text" inputmode="decimal" autocomplete="off">, <input name="board_height" aria-label="Whiteboard size y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
-      </div>
-      <div class="line" title="Width and height"><span>Drawable size <button id="full" class="preset" type="button" title="Use the whole whiteboard: same size, Board → Drawing (0, 0)">Full</button></span>
-        <span class="value">(<input name="draw_width" aria-label="Drawable size x" type="text" inputmode="decimal" autocomplete="off">, <input name="draw_height" aria-label="Drawable size y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
-      </div>
-      <div class="line" title="Drawable area's bottom-left corner"><span>Board → Drawing</span>
-        <span class="value">(<input name="draw_offset_x" aria-label="Board → Drawing x" type="text" inputmode="decimal" autocomplete="off">, <input name="draw_offset_y" aria-label="Board → Drawing y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
-      </div>
-      <div class="line" title="Centre of the top-left idler"><span>Board → Robot <button id="mount" class="preset" type="button" title="Put the robot where the defaults have it, measured from the whiteboard's top-left corner">Mount</button></span>
-        <span class="value">(<input name="idler_offset_x" aria-label="Board → Robot x" type="text" inputmode="decimal" autocomplete="off">, <input name="idler_offset_y" aria-label="Board → Robot y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
-      </div>
-      <label class="line" title="Calculated: whiteboard width − 2 × Board → Robot x"><span>Idler distance =</span> <input id="idlerDistance" class="auto" type="text" readonly tabindex="-1"></label>
-      <label class="line" title="Calculated: idler distance − 2 × 5.965483"><span>Mount distance =</span> <input id="mountDistance" class="auto" type="text" readonly tabindex="-1"></label>
-      <h2>Kinetics</h2>
-      <label class="line" title=""><span>Idler diameter</span> <input name="idler_diameter" type="text" inputmode="decimal" autocomplete="off"><span class="unit">in</span></label>
-      <label class="line" title=""><span>Spool diameter</span> <input name="spool_diameter" type="text" inputmode="decimal" autocomplete="off"><span class="unit">in</span></label>
-      <label class="line" title="Motor turns per spool turn"><span>Spool ratio</span> <input name="spool_ratio" type="text" inputmode="decimal" autocomplete="off"><span class="unit">: 1</span></label>
-      <label class="line" title="Spacing of the spool's grooves: travel along its axis per turn"><span>Spool pitch</span> <input name="spool_pitch" type="text" inputmode="decimal" autocomplete="off"><span class="unit">in/rev</span></label>
-      <label class="line" title="Calculated: string let out per motor turn, √((π × spool diameter)² + spool pitch²) ÷ spool ratio"><span>Full ratio =</span> <input id="fullRatio" class="auto" type="text" readonly tabindex="-1"></label>
-      <label class="line" title="String let out per tick: one motor microstep, set by Microstepping"><span>Tick ratio =</span><input id="tickRatio" class="auto" type="text" readonly></label>
-      <hr>
-      <label class="line" title="Must match the motor drivers"><span>Microstepping</span>
-        <select name="microsteps">
-          <option value="1">Full step</option><option value="2">1/2</option><option value="4">1/4</option>
-          <option value="8">1/8</option><option value="16">1/16</option><option value="32">1/32</option>
-        </select><span class="unit">step</span>
-      </label>
-      <label class="line" title="Speed of the faster spool while drawing. Moves start at full speed, so raise it a little at a time"><span>Drawing speed</span> <input name="drawing_speed" type="text" inputmode="decimal" autocomplete="off"><span class="unit">RPM</span></label>
-
-      <div id="error" class="error" hidden></div>
-      <div class="row">
-        <button id="save" type="submit" class="primary grow" disabled>Saved</button>
-        <button id="defaults" type="button">Reset to defaults</button>
-      </div>
-    </form>
+    <div class="controls">
+      <form id="form" class="setup">
+        <details name="section" open>
+          <summary>Geometry</summary>
+          <div class="line" title="Width and height"><span>Whiteboard size</span>
+            <span class="value">(<input name="board_width" aria-label="Whiteboard size x" type="text" inputmode="decimal" autocomplete="off">, <input name="board_height" aria-label="Whiteboard size y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
+          </div>
+          <div class="line" title="Width and height"><span>Drawable size <button id="full" class="preset" type="button" title="Use the whole whiteboard: same size, Board → Drawing (0, 0)">Full</button></span>
+            <span class="value">(<input name="draw_width" aria-label="Drawable size x" type="text" inputmode="decimal" autocomplete="off">, <input name="draw_height" aria-label="Drawable size y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
+          </div>
+          <div class="line" title="Drawable area's bottom-left corner"><span>Board → Drawing</span>
+            <span class="value">(<input name="draw_offset_x" aria-label="Board → Drawing x" type="text" inputmode="decimal" autocomplete="off">, <input name="draw_offset_y" aria-label="Board → Drawing y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
+          </div>
+          <div class="line" title="Centre of the top-left idler"><span>Board → Robot <button id="mount" class="preset" type="button" title="Put the robot where the defaults have it, measured from the whiteboard's top-left corner">Mount</button></span>
+            <span class="value">(<input name="idler_offset_x" aria-label="Board → Robot x" type="text" inputmode="decimal" autocomplete="off">, <input name="idler_offset_y" aria-label="Board → Robot y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
+          </div>
+          <label class="line" title="Calculated: whiteboard width − 2 × Board → Robot x"><span>Idler distance =</span> <input id="idlerDistance" class="auto" type="text" readonly tabindex="-1"></label>
+          <label class="line" title="Calculated: idler distance − 2 × 5.965483"><span>Mount distance =</span> <input id="mountDistance" class="auto" type="text" readonly tabindex="-1"></label>
+        </details>
+        <details name="section">
+          <summary>Kinetics</summary>
+          <label class="line" title=""><span>Idler diameter</span> <input name="idler_diameter" type="text" inputmode="decimal" autocomplete="off"><span class="unit">in</span></label>
+          <label class="line" title=""><span>Spool diameter</span> <input name="spool_diameter" type="text" inputmode="decimal" autocomplete="off"><span class="unit">in</span></label>
+          <label class="line" title="Motor turns per spool turn"><span>Spool ratio</span> <input name="spool_ratio" type="text" inputmode="decimal" autocomplete="off"><span class="unit">: 1</span></label>
+          <label class="line" title="Spacing of the spool's grooves: travel along its axis per turn"><span>Spool pitch</span> <input name="spool_pitch" type="text" inputmode="decimal" autocomplete="off"><span class="unit">in/rev</span></label>
+          <label class="line" title="Calculated: string let out per motor turn, √((π × spool diameter)² + spool pitch²) ÷ spool ratio"><span>Full ratio =</span> <input id="fullRatio" class="auto" type="text" readonly tabindex="-1"></label>
+          <label class="line" title="String let out per tick: one motor microstep, set by Microstepping"><span>Tick ratio =</span><input id="tickRatio" class="auto" type="text" readonly></label>
+        </details>
+        <details name="section">
+          <summary>Motor settings</summary>
+          <label class="line" title="Must match the motor drivers"><span>Microstepping</span>
+            <select name="microsteps">
+              <option value="1">Full step</option><option value="2">1/2</option><option value="4">1/4</option>
+              <option value="8">1/8</option><option value="16">1/16</option><option value="32">1/32</option>
+            </select><span class="unit">step</span>
+          </label>
+          <label class="line" title="Speed of the faster spool while drawing. Moves start at full speed, so raise it a little at a time"><span>Drawing speed</span> <input name="drawing_speed" type="text" inputmode="decimal" autocomplete="off"><span class="unit">RPM</span></label>
+        </details>
+        <div id="error" class="error" hidden></div>
+        <div class="row">
+          <button id="save" type="submit" class="primary grow" disabled>Saved</button>
+          <button id="defaults" type="button">Reset to defaults</button>
+        </div>
+      </form>
+    </div>
   </aside>
 
   <main>
-    <div class="legend">
-      <span class="lg-robot">Cables, spools and idlers</span>
-      <span class="lg-home">★ Pen home</span>
-      <span class="lg-home">Drag on the board to set the drawable area; hold Shift to centre it</span>
-      <span class="lg-home">All values in inches</span>
-    </div>
     <table class="spaces">
       <thead><tr><th>Workspace</th><th>Origin</th><th>Origin on the board</th><th>Pointer</th></tr></thead>
       <tbody id="spaces"></tbody>
@@ -64,7 +66,7 @@
     <div class="stage drag-area" id="stage"><p class="empty">Loading…</p></div>
   </main>
 </div>
-<script src="/static/common.js?v=10"></script>
-<script src="/static/setup.js?v=10"></script>
+<script src="/static/common.js?v=18"></script>
+<script src="/static/setup.js?v=18"></script>
 </body>
 </html>

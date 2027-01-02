@@ -1,6 +1,6 @@
 // Edits the Spooler's geometry. The server works out and checks each edit, so
 // the diagram shows exactly what the preview and live pages would use.
-const form = $("form"), inputs = [...form.querySelectorAll("[name]")];
+const form = $("form"), inputs = [...form.querySelectorAll("input[name], select[name]")];
 let saved = null;     // last saved setup
 let checkSeq = 0;     // ignore answers to superseded edits
 let picture = null;   // the diagram on screen: { view, g, spaces, robot, marker }
@@ -151,6 +151,15 @@ async function check() {
     const view = await api("POST", "/api/setup/check", v);
     if (seq === checkSeq) show(view);
   } catch (e) { if (seq === checkSeq) showError(e.message); }
+}
+
+// Sections open when the mouse rests on their heading; the browser closes the
+// other one. A click is then only for the keyboard and touch to close with.
+for (const summary of form.querySelectorAll("summary")) {
+  let timer = 0;
+  summary.onpointerenter = (e) => { if (e.pointerType === "mouse") timer = setTimeout(() => { summary.parentElement.open = true; }, 120); };
+  summary.onpointerleave = () => clearTimeout(timer);
+  summary.onclick = (e) => { if (e.pointerType === "mouse" && summary.parentElement.open) e.preventDefault(); };
 }
 
 form.oninput = check;

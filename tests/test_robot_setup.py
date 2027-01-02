@@ -180,13 +180,6 @@ def test_the_whole_whiteboard_can_be_drawable(setup_file):
         assert bot.apply_inverse_board_offset(*bot.fk(*bot.ik(*p))["tip"]) == pytest.approx(p, abs=1e-6)
 
 
-@pytest.mark.parametrize("step", [(0.01, 0), (-0.01, 0), (0, 0.01), (0, -0.01)])
-def test_jog_moves_the_pen_the_way_it_says(step):
-    bot = Spooler()
-    tip = bot.apply_inverse_board_offset(*bot.fk(*bot.jog_angles(*step))["tip"])
-    assert tip == pytest.approx(step, abs=1e-4)
-
-
 def test_drawing_speed_sets_the_pace():
     slow, fast = Spooler(SpoolerSetup(drawing_speed=5)), Spooler(SpoolerSetup(drawing_speed=20))
     assert slow.calc_steps(0, 0, 360, 90)[2] == pytest.approx(12000, abs=1)    # one spool turn at 5 RPM

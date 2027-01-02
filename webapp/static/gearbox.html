@@ -4,42 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gearbox test · Whiteboard Bots</title>
-<link rel="stylesheet" href="/static/app.css?v=10">
+<link rel="stylesheet" href="/static/app.css?v=18">
 </head>
 <body>
 <div class="app">
   <aside>
     <h1>Whiteboard Bots</h1>
     <nav class="steps" id="nav"></nav>
+    <div class="controls">
+      <label class="field">Port
+        <div class="row">
+          <select id="port"></select>
+          <button id="refreshPorts" title="Rescan serial ports" aria-label="Rescan serial ports">↻</button>
+        </div>
+      </label>
+      <label class="field">Motor
+        <select id="motors">
+          <option value="1">Motor 1 (left)</option><option value="2">Motor 2 (right)</option><option value="both">Both at once</option>
+        </select>
+      </label>
+      <label class="field">Spool turns each way
+        <input id="revs" type="number" min="0.1" max="200" step="any" value="20">
+      </label>
+      <label class="field">Spool speed (RPM)
+        <input id="rpm" type="number" min="0.1" step="any" value="20">
+      </label>
+      <label class="field">Back-and-forth cycles
+        <input id="cycles" type="number" min="1" max="1000" step="1" value="5">
+      </label>
+      <p class="note" id="fromSetup"></p>
 
-    <label class="field">Port
+      <div id="error" class="error" hidden></div>
       <div class="row">
-        <select id="port"></select>
-        <button id="refreshPorts" title="Rescan serial ports" aria-label="Rescan serial ports">↻</button>
+        <button id="start" class="primary grow">Start</button>
+        <button id="stop" class="grow" hidden>Stop</button>
       </div>
-    </label>
-    <label class="field">Motor
-      <select id="motors">
-        <option value="1">Motor 1 (left)</option><option value="2">Motor 2 (right)</option><option value="both">Both at once</option>
-      </select>
-    </label>
-    <label class="field">Spool turns each way
-      <input id="revs" type="number" min="0.1" max="200" step="any" value="20">
-    </label>
-    <label class="field">Spool speed (RPM)
-      <input id="rpm" type="number" min="0.1" step="any" value="20">
-    </label>
-    <label class="field">Back-and-forth cycles
-      <input id="cycles" type="number" min="1" max="1000" step="1" value="5">
-    </label>
-    <p class="note" id="fromSetup"></p>
-
-    <div id="error" class="error" hidden></div>
-    <div class="row">
-      <button id="start" class="primary grow">Start</button>
-      <button id="stop" class="grow" hidden>Stop</button>
     </div>
-    <p class="note">Take the cables off the spools first. Stop slows the motors down right away; for an emergency, cut the motor supply.</p>
   </aside>
 
   <main>
@@ -47,7 +47,7 @@
     <div class="bar"><div id="bar"></div></div>
   </main>
 </div>
-<script src="/static/common.js?v=10"></script>
-<script src="/static/gearbox.js?v=10"></script>
+<script src="/static/common.js?v=18"></script>
+<script src="/static/gearbox.js?v=18"></script>
 </body>
 </html>

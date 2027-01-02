@@ -13,8 +13,8 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 // The menu on every page.
 const PAGES = [["Setup", [["/setup", "Robot setup"], ["/firmware", "Upload firmware"], ["/gearbox", "Gearbox test"], ["/zero", "Set zero"]]],
-               ["Draw", [["/generator", "1 · Trajectory generator"], ["/preview", "2 · Robot preview"], ["/live", "3 · Live"]]]];
-$("nav").innerHTML = PAGES.map(([group, links]) => `<div role="group" aria-labelledby="nav${group}"><h2 id="nav${group}">${group}</h2>${
+               ["Draw", [["/generator", "Trajectory generator"], ["/preview", "Robot preview"], ["/live", "Live"]]]];
+$("nav").innerHTML = PAGES.map(([group, links]) => `<div role="group" class="${group.toLowerCase()}" aria-labelledby="nav${group}"><h2 id="nav${group}">${group}</h2>${
   links.map(([url, name]) => `<a href="${url}"${url === location.pathname ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</div>`).join("");
 
 function showError(msg, id = "error") { $(id).textContent = msg || ""; $(id).hidden = !msg; }
@@ -33,7 +33,22 @@ function entitySummary(c) {
 }
 function setStats(rows) {
   $("stats").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  for (const dd of $("stats").querySelectorAll("dd")) dd.title = dd.textContent;   // in case it's cut short
   $("stats").hidden = !rows.length;
+  fitStats();
+}
+// Uses the largest font that keeps each stat on one line and the sidebar from scrolling.
+function fitStats() {
+  const stats = $("stats"), box = stats.closest(".controls");
+  if (stats.hidden) return;
+  for (let size = 13; size >= 9; size -= 0.5) {
+    stats.style.fontSize = `${size}px`;
+    if (box.scrollHeight <= box.clientHeight && [...stats.children].every(e => e.scrollWidth <= e.clientWidth)) return;
+  }
+}
+if ($("stats")) {   // again when the window or anything around the stats changes size
+  const watch = new ResizeObserver(() => requestAnimationFrame(fitStats)), box = $("stats").closest(".controls");
+  for (const e of [box, ...box.children]) watch.observe(e);
 }
 function travelLength(start, orderedPieces) {
   let total = 0, prev = start;
@@ -176,6 +191,51 @@ function pieceColor(id, roots) {
   return `hsl(${hue.toFixed(1)} 68% calc(var(--piece-l)${shift}))`;
 }
 
+// Marks that show the Spooler's motion: spokes that turn with each spool, and
+// dots fixed to each string, a set distance from the pen. Returns update(pose).
+const DOT_SPACING = 1.5;   // inches
+function addMotionMarks(layer, rg, sw) {
+  const dots = el("path", { class: "string-dots", fill: "none", stroke: "var(--string)", "stroke-width": sw * 3,
+    "stroke-linecap": "round" }, layer);
+  const spokes = rg.spools.map(([cx, cy, r]) => el("path", { class: "spokes", fill: "none", stroke: "var(--base)",
+    "stroke-width": sw * 1.5, "stroke-linecap": "round", "stroke-opacity": 0.6,
+    d: [90, 210, 330].map(deg => {
+      const x = Math.cos(deg * Math.PI / 180) * r, y = Math.sin(deg * Math.PI / 180) * r;
+      return `M ${cx + 0.3 * x} ${cy + 0.3 * y} L ${cx + 0.75 * x} ${cy + 0.75 * y}`;
+    }).join(" ") }, layer));
+  // One string from the pen: straight to the idler, around it, then straight to the spool.
+  function string(pose, side) {
+    const mirror = side ? -1 : 1, [cx, cy, r] = rg.idlers[side];
+    const [px, py, lx, ly] = pose.slice(4 * side), [ax, ay, sx, sy] = pose.slice(8 + 4 * side);
+    const angle = (x, y) => (Math.atan2(y - cy, mirror * (x - cx)) + 2 * Math.PI) % (2 * Math.PI);
+    const leave = angle(lx, ly), free = Math.hypot(lx - px, ly - py), wrap = r * (leave - angle(ax, ay));
+    const last = Math.hypot(sx - ax, sy - ay), along = (x0, y0, x1, y1, f) => [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f];
+    const at = (d) => {
+      if (d <= free) return along(px, py, lx, ly, d / free);
+      if (d <= free + wrap) {
+        const a = leave - (d - free) / r;
+        return [cx + mirror * r * Math.cos(a), cy + r * Math.sin(a)];
+      }
+      return along(ax, ay, sx, sy, (d - free - wrap) / last);
+    };
+    return { toSpool: free + wrap, length: free + wrap + last, at };
+  }
+  const home = [0, 1].map(side => string(rg.home, side).toSpool);
+  return (pose) => {
+    for (const e of [dots, ...spokes]) e.setAttribute("visibility", pose ? "visible" : "hidden");
+    if (!pose) return;
+    let d = "";
+    for (const side of [0, 1]) {
+      const s = string(pose, side), [cx, cy, r] = rg.spools[side];
+      for (let k = DOT_SPACING; k < s.length; k += DOT_SPACING) d += `M ${s.at(k).map(v => v.toFixed(3)).join(" ")} h 0 `;
+      // Letting string out turns the left spool counterclockwise and the right one clockwise.
+      const turn = (side ? -1 : 1) * (s.toSpool - home[side]) / r * 180 / Math.PI;
+      spokes[side].setAttribute("transform", `rotate(${turn.toFixed(2)} ${cx} ${cy})`);
+    }
+    dots.setAttribute("d", d);
+  };
+}
+
 // Fixed bases plus a linkage that can be re-posed. A pose is a flat
 // [x1, y1, x2, y2, ...] list, one quadruple per link (board frame).
 function makeRobot(g, rg, sw) {
@@ -185,7 +245,7 @@ function makeRobot(g, rg, sw) {
   const n = ((rg.home || []).length / 4) | 0;
   const links = [], joints = [];
   for (let i = 0; i < n; i++) {
-    links.push(el("line", { stroke: "var(--link)", "stroke-width": sw * (cable ? 1 : 5),
+    links.push(el("line", { stroke: cable ? "var(--string)" : "var(--link)", "stroke-width": sw * (cable ? 1 : 5),
       "stroke-linecap": "round", "stroke-opacity": cable ? 0.9 : 0.55 }, linkLayer));
     if (!cable) for (let k = 0; k < 2; k++)
       joints.push(el("circle", { r: sw * 2.2, fill: "var(--board)", stroke: "var(--link)",
@@ -201,7 +261,9 @@ function makeRobot(g, rg, sw) {
     el("rect", { x: x - s, y: y - s, width: 2 * s, height: 2 * s, rx: sw * 1.5, fill: "var(--base)" }, layer);
     el("circle", { cx: x, cy: y, r: sw * 2, fill: "var(--board)" }, layer);
   }
+  const moveMarks = rg.spools && rg.home ? addMotionMarks(layer, rg, sw) : () => {};
   function set(pose) {
+    moveMarks(pose);
     linkLayer.setAttribute("visibility", pose ? "visible" : "hidden");
     jointLayer.setAttribute("visibility", pose ? "visible" : "hidden");
     if (!pose) return;
@@ -228,5 +290,5 @@ function makeRobot(g, rg, sw) {
   box.className = "error";
   box.textContent = "Whiteboard Bots was updated while it was running, so some things won't work. Close this window and "
     + "open the app again. If it was started from a terminal, press Ctrl+C there first.";
-  document.querySelector("aside h1").after(box);
+  $("nav").after(box);
 })();

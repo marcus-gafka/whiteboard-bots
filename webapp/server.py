@@ -23,8 +23,10 @@ setup); saved trajectories are JSON files in TRAJECTORY_DIR.
 """
 
 import glob
+import math
 import os
 import threading
+import time
 import uuid
 from collections import OrderedDict
 from dataclasses import asdict
@@ -463,18 +465,40 @@ def run_position():
     return {"board": board, "pose": pipeline.link_pose(bot, *position[1:]) if position else board["robot"]["home"]}
 
 
-@app.post("/api/run")
-def run_start(req: RunRequest):
-    if not RUNNER.status()["at_home"]:
-        raise HTTPException(409, "The pen isn't at home (the last run didn't finish). "
-                                 "Return it home or confirm it's there before starting.")
+def _run_plan(req, kind):
+    """(robot, commands, angles after each, meta) for a run of a saved trajectory."""
     meta, bot, p = _plan(req.trajectory, req.robot, req.points)
     if p["unreachable"]:
         raise HTTPException(400, f"{len(p['unreachable'])} point(s) are outside {bot.name}'s reach.")
-    run_meta = {"kind": "draw", "trajectory": meta["id"], "name": meta["name"], "robot": bot.name,
-                "points": req.points, "port": req.port}
-    RUNNER.start(p["commands"], [(t1, t2) for _, _, t1, t2 in p["trajectory"]],
-                 _open_comms(req.port), bot.name, run_meta)
+    return bot, p["commands"], [(t1, t2) for _, _, t1, t2 in p["trajectory"]], {
+        "kind": kind, "trajectory": meta["id"], "name": meta["name"], "robot": bot.name, "points": req.points, "port": req.port}
+
+
+NOT_HOME = "The pen isn't at home. Return it home or confirm it's there first."
+
+
+@app.post("/api/run")
+def run_start(req: RunRequest):
+    """Draw from home, or from the first point after "Move to start"."""
+    bot, commands, angles, meta = _run_plan(req, "draw")
+    last, position = RUNNER.status(), RUNNER.position()
+    if position:
+        moved_to_start = last["state"] == "done" and last["meta"].get("kind") == "start" and last["meta"]["trajectory"] == meta["trajectory"]
+        if not moved_to_start or position[0] != bot.name or math.dist(position[1:], angles[0]) > 1e-6:
+            raise HTTPException(409, NOT_HOME)
+        commands, angles = commands[1:], angles[1:]   # the first move only goes from home to the first point
+    RUNNER.start(commands, angles, _open_comms(req.port), bot.name, meta)
+    return RUNNER.status()
+
+
+@app.post("/api/run/to-start")
+def run_to_start(req: RunRequest):
+    """Move from home to the drawing's first point and wait there, so the cap
+    can be on for that move and no line is drawn."""
+    if not RUNNER.status()["at_home"]:
+        raise HTTPException(409, NOT_HOME)
+    bot, commands, angles, meta = _run_plan(req, "start")
+    RUNNER.start(commands[:1], angles[:1], _open_comms(req.port), bot.name, meta)
     return RUNNER.status()
 
 
@@ -513,32 +537,84 @@ def run_home(req: PortRequest):
 
 
 class JogRequest(PortRequest):
-    dx: float = Field(ge=-2, le=2)
-    dy: float = Field(ge=-2, le=2)
+    """Which way each spool should be turning, seen from the front: 1 is
+    clockwise, -1 counterclockwise, 0 still."""
+    left: int = Field(ge=-1, le=1)
+    right: int = Field(ge=-1, le=1)
+    speed: float = Field(1.0, gt=0, le=1)  # fraction of the drawing speed
+    press: bool = False  # a key just went down, rather than still being held
+
+
+class JogKeys:
+    """The jog keys being held. The page repeats them while they're down, so
+    the motors stop soon after it goes quiet."""
+
+    HELD_S = 0.6
+    MOVE_S = 0.1  # length of each move, so how soon letting go takes effect
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.clear()
+
+    def clear(self):
+        with self._lock:
+            self._held = self._tap = None
+            self._until = 0.0
+
+    def hold(self, left, right, speed, press):
+        with self._lock:
+            self._held = (left, right, speed) if left or right else None
+            self._until = time.monotonic() + self.HELD_S
+            if press:
+                self._tap = self._held  # even the quickest tap makes one move
+
+    def next_move(self, bot, t1, t2):
+        """(command, angles after it), or None when no key is down."""
+        with self._lock:
+            held = self._tap or (self._held if time.monotonic() < self._until else None)
+            self._tap = None
+        if not held:
+            return None
+        left, right, speed = held
+        turn = speed * bot.MAX_RPM * 360 / 60 * self.MOVE_S
+        # String leaves each spool's outer side, so clockwise winds the left one in and lets the right one out.
+        n1, n2 = t1 - left * turn, t2 + right * turn
+        steps1, steps2, interval = bot.calc_steps(t1, t2, n1, n2)
+        return (steps1, steps2, max(interval, round(self.MOVE_S * 1000))), (n1, n2)
+
+
+JOG_KEYS = JogKeys()
+
+
+def _jogging(run):
+    return run["state"] in ACTIVE_STATES and run["meta"].get("kind") == "jog"
 
 
 @app.post("/api/run/jog")
 def run_jog(req: JogRequest):
-    """Nudge the Spooler's marker by (dx, dy) inches, to bring it to zero.
-
-    Where the marker really is isn't known yet, so every jog uses the motion
-    at zero: always within reach, exactly reversible, and accurate once the
-    marker is close."""
-    if not (req.dx or req.dy):
-        raise HTTPException(400, "Choose a distance to jog.")
-    bot = _robot(Spooler.name)
-    robot_name, *angles = RUNNER.position() or (bot.name, *bot.ik(*bot.START_XY))
-    if robot_name != bot.name:
-        raise HTTPException(409, f"The {robot_name} isn't at home. Return it home on the Live page before jogging the Spooler.")
-    t1, t2 = angles
-    n1, n2 = (a + d for a, d in zip(angles, bot.jog_angles(req.dx, req.dy)))
-    RUNNER.start([bot.calc_steps(t1, t2, n1, n2)], [(n1, n2)], _open_comms(req.port), bot.name,
-                 {"kind": "jog", "name": "Jog", "robot": bot.name, "port": req.port})
+    """Turn the Spooler's spools while keys are held, to bring the marker to
+    zero. The first press connects; the connection then stays open for a while."""
+    run = RUNNER.status()
+    if _jogging(run) and run["meta"]["port"] == req.port:
+        JOG_KEYS.hold(req.left, req.right, req.speed, req.press)
+    elif req.press:  # a key that is only still held never starts a new jog, e.g. after an error
+        bot = _robot(Spooler.name)
+        robot_name, *angles = RUNNER.position() or (bot.name, *bot.ik(*bot.START_XY))
+        if robot_name != bot.name:
+            raise HTTPException(409, f"The {robot_name} isn't at home. Return it home on the Live page before jogging the Spooler.")
+        RUNNER.start_jog(lambda t1, t2: JOG_KEYS.next_move(bot, t1, t2), angles, _open_comms(req.port), bot.name,
+                         {"kind": "jog", "name": "Jog", "robot": bot.name, "port": req.port})
+        JOG_KEYS.clear()
+        JOG_KEYS.hold(req.left, req.right, req.speed, True)
     return RUNNER.status()
 
 
 @app.post("/api/run/mark-home")
 def run_mark_home():
+    if _jogging(RUNNER.status()):  # still connected, waiting for another key
+        JOG_KEYS.clear()
+        RUNNER.stop()
+        RUNNER.wait(5)
     RUNNER.mark_home()
     return RUNNER.status()
 

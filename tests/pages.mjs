@@ -65,6 +65,15 @@ const near = (a, b, tolerance = 1e-3) => a.length === b.length && a.every((v, i)
 const type = (name, value) => page(`const i = form.elements["${name}"]; i.value = "${value}"; form.oninput();`);
 const boxes = (...names) => page(`return ${JSON.stringify(names)}.map(n => Number(form.elements[n].value))`);
 const area = () => boxes("draw_offset_x", "draw_offset_y", "draw_width", "draw_height");
+// The sidebar must never need scrolling in a window at least 640 px tall.
+const SMALL = { width: 1200, height: 640, deviceScaleFactor: 1, mobile: false };
+async function fits(what) {
+  await page(`await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+  const over = await page(`return [...document.querySelectorAll("aside, .controls")].map(e => [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth])`);
+  ok(over.flat().every(v => v <= 0), `${what} overflows: ${JSON.stringify(over)}`);
+}
+// Waits for the Robot setup sections to finish sliding.
+const still = () => wait(`!document.getAnimations().some(a => a.playState === "running")`);
 const SETUP_READY = "picture && saved";
 // Screen position of a board point on the Robot setup picture.
 const screen = (x, y) => page(`const [wx, wy] = picture.view.board.robot.whiteboard;
@@ -93,14 +102,66 @@ const test = (name, run) => tests.push([name, run]);
 test("every page loads with the menu and no arrows in number boxes", async () => {
   await saveTrajectory();   // Live asks for one when there are none
   for (const [path, name] of [["/setup", "Robot setup"], ["/firmware", "Upload firmware"], ["/gearbox", "Gearbox test"], ["/zero", "Set zero"],
-    ["/generator", "1 · Trajectory generator"], ["/preview", "2 · Robot preview"], ["/live", "3 · Live"]]) {
+    ["/generator", "Trajectory generator"], ["/preview", "Robot preview"], ["/live", "Live"]]) {
     await open(path);
     equal(await page(`return [...document.querySelectorAll("#nav a")].map(a => a.getAttribute("href"))`),
       ["/setup", "/firmware", "/gearbox", "/zero", "/generator", "/preview", "/live"], path);
+    ok(await page(`return [...document.querySelectorAll("#nav a")].every(a => a.scrollWidth <= a.clientWidth)`), `${path}: a menu name is cut off`);
     equal(await page(`return [...document.querySelectorAll("#nav [aria-current]")].map(a => a.textContent)`), [name], path);
     ok(await page(`return [...document.querySelectorAll("input[type=number]")].every(i => getComputedStyle(i).appearance === "textfield")`), `${path} has arrows`);
     ok(!await page(`return [...document.querySelectorAll("aside .error")].some(e => !e.hidden)`), `${path} shows an error`);
   }
+});
+test("the menu stays in the same place on every page", async () => {
+  await saveTrajectory();
+  const place = () => page(`const r = $("nav").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]`);
+  let first;
+  for (const path of ["/setup", "/firmware", "/gearbox", "/zero", "/generator", "/preview", "/live"]) {
+    await open(path);
+    first ??= await place();
+    await page(`for (const e of document.querySelectorAll("aside, .controls")) e.scrollTop = 9999;`);
+    equal(await place(), first, path);
+  }
+});
+test("nothing in the sidebar needs scrolling", async () => {
+  await send("Emulation.setDeviceMetricsOverride", SMALL);
+  try {
+    await open("/setup", SETUP_READY);
+    equal(await page(`return [...document.querySelectorAll("details")].map(d => d.open)`), [true, false, false]);
+    for (let i = 0; i < 3; i++) {
+      if (i) await page(`document.querySelectorAll("summary")[${i}].click()`);
+      await wait(`[...document.querySelectorAll("details")].every((d, k) => d.open === (k === ${i}))`);
+      await still();
+      await fits(`setup section ${i}`);
+    }
+    await page(`document.querySelector("summary").click()`);
+    await type("draw_width", 35);
+    await wait(`!$("error").hidden`);
+    await still();
+    await fits("setup with an error");
+    for (const path of ["/firmware", "/gearbox", "/zero"]) {
+      await open(path, `$("port").options.length`);
+      await page(`showError("Something went wrong with the robot, and this message is long enough to need two lines.")`);
+      await fits(path);
+    }
+    await loadSample("wpi_seal.dxf");
+    await page(`$("tabs").querySelector("[data-mode=manual]").click()`);
+    await wait(`app.manual && !app.busy`);
+    await page(`$("autofinish").click()`);
+    await wait(`!$("save").disabled`);
+    await page(`$("saveName").value = "A trajectory with quite a long name to fit in the sidebar"; $("save").click()`);
+    await wait(`!$("saved").hidden && !app.busy`);
+    await fits("generator");
+    const link = await page(`return $("saved").querySelector("a").getAttribute("href")`);
+    await open(link, `!$("download").hidden`);
+    await page(`showError("Something went wrong with the plan, and this message is long enough to need two lines.")`);
+    await fits("preview");
+    await open("/live", `picture && run`);
+    await page(`await renderRun({ state: "error", error: "No reply from the robot, so the run was stopped. Check the cable and the motor supply.",
+      index: 5, total: 40, at_home: false, meta: { kind: "draw", name: "A trajectory with a long name" } });`);
+    ok(await page(`return !$("homeBox").hidden && !$("runError").hidden && !$("runBox").hidden`), "live boxes");
+    await fits("live");
+  } finally { await send("Emulation.clearDeviceMetricsOverride"); }
 });
 test("an outdated app says so", async () => {
   const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `const realFetch = window.fetch;
@@ -141,6 +202,34 @@ test("setup: bad values are explained and can't be saved", async () => {
     await type(name, before);
     await wait(`$("error").hidden`);
   }
+});
+test("setup: pointing at a section's heading opens it, and clicking it there doesn't close it", async () => {
+  await open("/setup", SETUP_READY);
+  const only = (i) => wait(`[...document.querySelectorAll("details")].every((d, k) => d.open === (k === ${i}))`);
+  for (const i of [1, 2, 0]) {
+    const [x, y] = await page(`const r = document.querySelectorAll("summary")[${i}].getBoundingClientRect(); return [r.x + 60, r.y + 10]`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await only(i);
+    await still();
+  }
+  const [x, y] = await page(`const r = document.querySelector("summary").getBoundingClientRect(); return [r.x + 60, r.y + 10]`);
+  await mouse("mousePressed", x, y);
+  await mouse("mouseReleased", x, y);
+  await sleep(200);
+  await only(0);
+});
+test("setup: sections slide open and closed", async () => {
+  await open("/setup", SETUP_READY);
+  const heights = await page(`const d = [...document.querySelectorAll("details")], all = [];
+    d[1].open = true;
+    for (const end = performance.now() + 500; performance.now() < end;) {
+      await new Promise(r => requestAnimationFrame(r));
+      all.push([d[0].offsetHeight, d[1].offsetHeight]);
+    }
+    return all;`);
+  const last = heights.at(-1);
+  ok(last[0] < 40 && last[1] > 150, `ends at ${last}`);
+  for (const i of [0, 1]) ok(heights.some(h => h[i] > 50 && h[i] < 150), `section ${i} jumps: ${JSON.stringify(heights)}`);
 });
 test("setup: Full uses the whole whiteboard", async () => {
   await open("/setup", SETUP_READY);
@@ -189,6 +278,30 @@ test("setup: the page's string math matches the robot's", async () => {
     return Math.max(...p.path.map(([x, y], i) => Math.max(...poseAt(p.board.robot, x, y).map((v, k) => Math.abs(v - p.poses[i][k])))));`);
   ok(worst < 0.002, `strings differ by ${worst} in`);
   equal(await page(`const rg = picture.view.board.robot; return [poseAt(rg, 10, 30), poseAt(rg, -20, 5)]`), [null, null], "out of reach");
+});
+
+test("the marks on the spools and strings move as the robot does", async () => {
+  await open("/setup", SETUP_READY);
+  const id = await saveTrajectory("heart.dxf");
+  const [worst, turned] = await page(`const p = await api("POST", "/api/trajectories/${id}/plan", { points: 200 });
+    const g = el("g"), robot = makeRobot(g, p.board.robot, 0.1), spokes = [...g.querySelectorAll(".spokes")];
+    let worst = 0, turned = 0;
+    p.poses.forEach((pose, i) => {
+      robot.set(pose);
+      const shown = spokes.map(s => Number(s.getAttribute("transform").match(/rotate\\((\\S+)/)[1]));
+      const real = [p.rows[i][2], -p.rows[i][3]];   // string out is counterclockwise on the left, clockwise on the right
+      shown.forEach((v, k) => { worst = Math.max(worst, Math.abs(v - real[k])); turned = Math.max(turned, Math.abs(v)); });
+    });
+    return [worst, turned];`);
+  ok(worst < 0.2 && turned > 90, `spokes are off by up to ${worst} degrees of ${turned}`);
+  // Each dot keeps its distance from the pen along the string.
+  const first = await page(`const rg = picture.view.board.robot, g = el("g"), robot = makeRobot(g, rg, 0.1);
+    return [[3, 4], [20, 15]].map(([x, y]) => {
+      robot.set(poseAt(rg, x, y));
+      const [, a, b] = g.querySelector(".string-dots").getAttribute("d").match(/M (\\S+) (\\S+)/).map(Number);
+      return Math.hypot(a - x, b - y);
+    });`);
+  ok(near(first, [1.5, 1.5], 0.002), `first dots at ${first}`);
 });
 
 // ---------------------------------------------------------------- Trajectory generator
@@ -268,8 +381,10 @@ test("preview: playback, slider and Show robot", async () => {
   const end = await page(`return [play.duration, result.path[result.path.length - 1]]`);
   await page(`$("scrub").value = $("scrub").max; $("scrub").oninput();`);
   ok(near(await page(`return ["cx", "cy"].map(a => Number(anim.pen.getAttribute(a)))`), end[1], 0.02), "pen at the end");
-  await page(`$("speed").value = "100"; $("play").click();`);           // starts again from the beginning
+  equal(await page(`return [[...$("speed").options].map(o => o.value), $("speed").value]`), [["1", "3", "5", "10"], "5"]);
+  await page(`$("play").click();`);           // starts again from the beginning
   await wait(`anim.t > 0 && anim.t < play.duration || !anim.playing`);
+  await page(`anim.t = play.duration - 2000;`);   // skip to the last 2 s of drawing
   await wait(`!anim.playing && anim.t === play.duration`);
   equal(await text("play"), "Play");
   await page(`$("showRobot").click()`);
@@ -325,14 +440,55 @@ test("live: draw, pause, resume, stop and return home", async () => {
   await wait(`run.at_home && $("homeBox").hidden && !$("runStart").disabled && $("runState").textContent === "At home"`, 15000);
   ok(near(await page(`return ["cx", "cy"].map(a => Number(picture.marker.getAttribute(a)))`), [0, 0]), "marker at home");
 });
-test("zero: jog, then set zero", async () => {
+test("live: move to start, then draw from there", async () => {
+  await open("/setup", SETUP_READY);
+  await type("drawing_speed", 40);   // so the moves are quick
+  await wait(`!$("save").disabled`);
+  await page(`$("save").click()`);
+  await wait(`$("save").textContent === "Saved"`);
+  const id = await saveTrajectory("heart.dxf", "Live heart"), other = await saveTrajectory("box.dxf", "Another");
+  await open(`/live?t=${id}&points=40`, `picture && !$("toStart").disabled`);
+  await usePort();
+  await page(`$("toStart").click()`);
+  await wait(`$("runState").textContent === "At the start" && $("homeText").textContent.includes("Take the cap off")`, 15000);
+  equal(await page(`return [$("toStart").disabled, $("runStart").disabled, $("markHome").hidden]`), [true, false, true]);
+  await page(`$("trajectory").value = "${other}"; $("trajectory").onchange();`);
+  await wait(`$("runStart").disabled && $("homeText").textContent.includes("Live heart")`);
+  await page(`$("trajectory").value = "${id}"; $("trajectory").onchange();`);
+  await wait(`!$("runStart").disabled`);
+  await page(`$("runStart").click()`);
+  await wait(`run?.meta.kind === "draw" && run.total === 39 && run.index > 0`, 15000);
+});
+test("zero: hold keys or buttons to turn the spools, then set zero", async () => {
   await open("/zero", `!$("setZero").disabled && !document.querySelector(".jog button").disabled`);
   await usePort();
   equal(await page(`return $("zero").value`), "(3.000, 3.000) in");
-  await page(`$("distance").value = "0.1"; document.querySelector('[aria-label="Right"]').click();`);
-  await wait(`$("state").textContent.startsWith("Zero isn't set")`);
-  const [x, y] = await page(`return (await api("GET", "/api/run/position")).pose`);
-  ok(near([x, y], [0.1, 0], 0.01), `jogged to ${x}, ${y}`);
+  const key = (type, key) => send("Input.dispatchKeyEvent", { type, key });
+  const angles = async () => {   // string let out on each side since zero, once the spools stop
+    await sleep(400);
+    return page(`const { pose, board } = await api("GET", "/api/run/position");
+      const wrap = (p, k) => Math.hypot(p[k] - p[k + 2], p[k + 1] - p[k + 3]);
+      return [wrap(pose, 0) - wrap(board.robot.home, 0), wrap(pose, 4) - wrap(board.robot.home, 4)];`);
+  };
+  await key("keyDown", "ArrowRight");
+  await wait(`last?.state === "running" && !last.at_home`);
+  await sleep(900);   // longer than the robot would wait without hearing from the page
+  ok(await page(`return !!document.querySelector(".jog .held")`), "the button doesn't show the key");
+  await key("keyUp", "ArrowRight");
+  let [left, right] = await angles();
+  ok(Math.abs(left) < 0.1 && right > 0.6, `right arrow let out ${left}, ${right}`);
+  await key("keyDown", "d");
+  await sleep(700);
+  await key("keyUp", "d");
+  [left] = await angles();
+  ok(left < -0.3, `D let out ${left}`);
+  const [x, y] = await page(`const b = document.querySelector("[data-key=a]").getBoundingClientRect(); return [b.x + 9, b.y + 9]`);
+  await mouse("mousePressed", x, y);
+  await sleep(1500);
+  await mouse("mouseReleased", x, y);
+  const before = left;
+  [left] = await angles();
+  ok(left > before + 0.5, `the A button let out ${left - before}`);
   await page(`$("setZero").click()`);
   await wait(`$("state").textContent.startsWith("Zero is set")`);
   ok(await page(`return (await api("GET", "/api/run")).at_home`), "not at home");

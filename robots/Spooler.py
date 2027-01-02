@@ -161,16 +161,6 @@ class Spooler(Robot):
         return tuple((length - home) / self.setup.string_per_turn * 360
                      for (length, _, _), home in zip(cables, self.home_lengths))
 
-    def jog_angles(self, dx, dy):
-        """Motor angle changes that move the pen by (dx, dy) from home. A
-        cable's length changes by the movement along its direction."""
-        tip = np.array(self.apply_board_offset(*self.START_XY))
-        angles = []
-        for _, leave, _ in self._cables(*tip):
-            along = (tip - leave) / np.linalg.norm(tip - leave)
-            angles.append(float(along @ (dx, dy)) / self.setup.string_per_turn * 360)
-        return tuple(angles)
-
     def fk(self, theta1_deg, theta2_deg):
         target = np.array([home + t / 360 * self.setup.string_per_turn
                            for home, t in zip(self.home_lengths, (theta1_deg, theta2_deg))])

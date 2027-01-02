@@ -30,7 +30,7 @@ The app opens on
 **Robot setup**. Its pages are in two groups: **Setup** (Robot setup, Upload firmware, Gearbox test, Set zero) and
 **Draw**, with one page per step:
 
-**1 · Trajectory generator** (`/generator`): upload a DXF (or pick a sample from `.DXFS/`) and press
+**Trajectory generator** (`/generator`): upload a DXF (or pick a sample from `.DXFS/`) and press
 **Load drawing**. Ordering happens in the DXF's own units, with no robot chosen yet, so one
 trajectory can later be drawn at any size. The pen starts at the drawing's
 bottom-left corner (★), which is where home lands once the drawing is fitted.
@@ -48,7 +48,7 @@ Chevrons (›) along each piece show the direction the pen draws it.
 - **Save trajectory** (any time in Auto, once every piece is placed in Manual). Saved
   trajectories are JSON files in `.TRAJECTORIES/` and survive server restarts.
 
-**2 · Robot preview** (`/preview`): pick a saved trajectory, or **Import points…** from a
+**Robot preview** (`/preview`): pick a saved trajectory, or **Import points…** from a
 `.txt` / `.csv` (x, y per line; a blank line starts a new piece; header lines are skipped) or
 a trajectory `.json`. Imports are saved as trajectories too. Choose a point
 count: the drawing is scaled to fill the drawable area and turned into
@@ -57,28 +57,31 @@ linkage are interpolated within each move, so playback is smooth at any speed an
 slider scrubs by time) and download the commands as a tab-separated `.txt`. ✕ deletes the
 selected saved trajectory. Nothing is sent to a robot from this page.
 
-**3 · Live** (`/live`): the only place a trajectory is sent to the robot (below). The
+**Live** (`/live`): the only place a trajectory is sent to the robot (below). The
 picture shows the marker where the last move the robot confirmed left it.
 
 ### Sending to the robot (USB serial)
 
-On the Live page, pick the trajectory and point count, then use **Send to robot**. Pick the port
-(only USB serial devices are listed; ↻ rescans), then
+On the Live page, pick the trajectory and point count, then the port
+(only USB serial devices are listed; ↻ rescans), and press
 **Start drawing**. Pause and Stop take effect after the move in progress.
 
 - Each move is one `steps1 steps2 interval` line at 9600 baud, and the firmware
   replies `DONE`. If no `DONE` arrives within the move's duration plus 5 s, the run stops
   with an error.
-- Every drawing assumes the pen starts at home (★). After a run ends or is stopped, the app
+- Every drawing assumes the pen starts at home (★), or at its first point after **Move to start**. After a run ends or is stopped, the app
   blocks the next one until you **Return pen home** (moves straight back, which draws a line
   because the pen can't lift) or confirm **It's at home**.
+- **Move to start** moves the pen from home to the drawing's first point and waits. Keep the cap on for that
+  move, then take it off and press **Start drawing**, so there's no line from home to the drawing.
 - **Simulated (no robot)** runs the same flow in real time without hardware.
 - **Linux:** your user needs serial access:
   `sudo usermod -aG dialout $USER`, then log out and back in.
 
 ## Robot setup
 
-The **Robot setup** page (`/setup`) holds the Spooler's geometry, in inches. The diagram
+The **Robot setup** page (`/setup`) holds the Spooler's geometry, in inches. Its boxes are in
+three sections (Geometry, Kinetics and Motor settings), one open at a time: point at a heading to open it. The diagram
 redraws as you type; **Save** writes `robot_setup.json`, which the Preview, Live and Gearbox
 test pages use.
 
@@ -93,6 +96,7 @@ test pages use.
 - In the picture, the marker and its strings follow the mouse over the board (the robot doesn't
   move). Drag a rectangle to make it the drawable area; hold **Shift** to keep it symmetric
   about the middle of the board. Press **Save** to keep it.
+- On every picture of the robot, the spokes turn with the spools and the dots move with the strings.
 - Idler distance (whiteboard width − 2 × Board → Robot x) and mount distance (idler distance −
   2 × 5.965483) are worked out for you.
 - Each spool sits at a fixed spot relative to its idler (`SPOOL_FROM_IDLER` in
@@ -112,8 +116,12 @@ The drawable area starts as 30 × 18 in, with Board → Drawing at (3, 3).
 ## Set zero
 
 The **Set zero** page (`/zero`) shows where zero is: the drawing origin, which is pen home (★).
-Jog the marker there with the arrows (0.1, 0.5 or 2 in at a time) and press **Set zero here**, which
-does the same as **It's at home** on the Live page. After a jog, drawing is blocked until zero is set.
+Turn the spools to bring the marker there, like an Etch A Sketch: hold **A** / **D** for the left spool and
+**←** / **→** for the right one (or hold the buttons), then press **Set zero here**, which does the same as
+**It's at home** on the Live page. A and ← turn counterclockwise, D and → clockwise, seen from the front, so
+D and ← wind string in. Fast is the drawing speed; Slow is a fifth of it. The spools stop when you let go, or
+within a second if the page stops responding. The app stays connected for 10 s after the last key.
+After a jog, drawing is blocked until zero is set.
 On Linux and macOS the port is set so that reconnecting doesn't reset the board, because a reset
 switches the motors off. The first connection after plugging in the USB cable still resets it. The app assumes the marker is at zero when it starts.
 

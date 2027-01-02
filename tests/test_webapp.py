@@ -45,8 +45,8 @@ def test_pages_served():
     assert "Set zero here" in client.get("/zero").text
     assert "Robot Preview" in client.get("/preview").text
     live = client.get("/live").text
-    assert "Send to robot" in live
-    assert "Send to robot" not in client.get("/preview").text
+    assert "Start drawing" in live
+    assert "Start drawing" not in client.get("/preview").text
 
 
 def test_browsers_revalidate_pages_and_scripts():
@@ -249,34 +249,83 @@ def test_simulated_run_stop_then_home_gate():
     assert client.post("/api/run/home", json={"port": "simulated"}).status_code == 400
 
 
+def test_move_to_start_then_draw_without_the_first_line():
+    server.RUNNER.mark_home()
+    tid = _save(_drawing()["drawing"])["id"]
+    run = {"trajectory": tid, "points": 20, "port": "simulated"}
+    plan = client.post(f"/api/trajectories/{tid}/plan", json={"points": 20}).json()
+    try:
+        s = client.post("/api/run/to-start", json=run).json()
+        assert s["total"] == 1 and s["meta"]["kind"] == "start" and s["meta"]["trajectory"] == tid
+        s = _wait_run({"done"}, 30)
+        assert not s["at_home"]
+        assert server.RUNNER.position()[1:] == pytest.approx(plan["rows"][0][2:4], abs=1e-3)
+        assert client.post("/api/run/to-start", json=run).status_code == 409
+        # Drawing carries on from there, without the move from home.
+        assert client.post("/api/run", json=run).json()["total"] == 19
+        client.post("/api/run/stop")
+        server.RUNNER.wait(30)
+        # Anywhere else, it has to go home first.
+        assert client.post("/api/run", json=run).status_code == 409
+    finally:
+        client.post("/api/run/stop")
+        server.RUNNER.wait(30)
+        server.RUNNER.mark_home()
+
+
 def test_run_unknown_trajectory_is_404():
     server.RUNNER.mark_home()
     res = client.post("/api/run", json={"trajectory": "0123456789ab", "robot": "TwoLink", "port": "simulated"})
     assert res.status_code == 404
 
 
-def test_jog_then_set_zero():
+@pytest.fixture
+def jog():
+    """Sends held jog keys: jog(left, right, **more)."""
     server.RUNNER.mark_home()
-    jog = {"port": "simulated", "dx": 0.1, "dy": 0}
-    try:
-        assert client.post("/api/run/jog", json=jog).status_code == 200
-        s = _wait_run({"done"})
-        assert s["meta"]["kind"] == "jog" and not s["at_home"]
-        # The opposite jog cancels it.
-        client.post("/api/run/jog", json={**jog, "dx": -0.1})
-        _wait_run({"done"})
-        assert server.RUNNER.position()[1:] == pytest.approx((0, 0), abs=1e-9)
-        assert client.post("/api/run/mark-home").json()["at_home"]
-        assert client.post("/api/run/jog", json={**jog, "dx": 0}).status_code == 400
-        assert client.post("/api/run/jog", json={**jog, "dx": 3}).status_code == 422
-    finally:
-        server.RUNNER.wait(5)
-        server.RUNNER.mark_home()
+    yield lambda left, right, **more: client.post("/api/run/jog", json={"port": "simulated", "left": left, "right": right, **more})
+    server.RUNNER.stop()
+    server.RUNNER.wait(5)
+    server.RUNNER.mark_home()
+
+
+def _jogged():
+    """Motor angles once the spools have stopped turning."""
+    time.sleep(0.25)
+    return server.RUNNER.position()[1:]
+
+
+def test_jog_keys_turn_one_spool_each(jog):
+    # Clockwise winds the left spool in and lets the right one out.
+    for keys, expected in (((1, 0), (-3, 0)), ((-1, 0), (0, 0)), ((0, 1), (0, 3)), ((0, -1), (0, 0))):
+        assert jog(*keys, press=True).status_code == 200
+        jog(0, 0)                                           # a tap: one move of 0.1 s at 5 RPM
+        assert _jogged() == pytest.approx(expected)
+    s = client.get("/api/run").json()
+    assert s["state"] == "running" and s["meta"]["kind"] == "jog" and not s["at_home"]   # connected for the next key
+    jog(1, 1, press=True, speed=0.2)
+    jog(0, 0)
+    assert _jogged() == pytest.approx((-0.6, 0.6))
+    assert client.post("/api/run/mark-home").json()["at_home"]
+    assert client.get("/api/run").json()["state"] == "stopped"
+    assert jog(2, 0, press=True).status_code == 422
+
+
+def test_jog_stops_when_the_page_goes_quiet(jog):
+    jog(0, 1, press=True)
+    time.sleep(1.0)
+    stopped_at = _jogged()
+    assert 12 < stopped_at[1] < 25                          # about 0.6 s at 30 degrees/s
+    assert _jogged() == stopped_at
+
+
+def test_a_held_key_never_starts_a_jog_by_itself(jog):
+    assert jog(1, 0).json()["state"] not in server.ACTIVE_STATES
 
 
 def test_jog_leaves_another_robots_position_alone(monkeypatch):
     monkeypatch.setattr(server.RUNNER, "_position", ("TwoLink", 1.0, 2.0))
-    assert client.post("/api/run/jog", json={"port": "simulated", "dx": 1, "dy": 0}).status_code == 409
+    assert client.post("/api/run/jog", json={"port": "simulated", "left": 1, "right": 0, "press": True}).status_code == 409
 
 
 def test_an_app_older_than_its_code_says_so(monkeypatch):
@@ -311,7 +360,7 @@ def test_run_with_points_out_of_reach_is_refused(monkeypatch):
 
 def test_a_real_port_that_is_missing_fails_the_run():
     server.RUNNER.mark_home()
-    client.post("/api/run/jog", json={"port": "/dev/does-not-exist-123", "dx": 0.1, "dy": 0})
+    client.post("/api/run/jog", json={"port": "/dev/does-not-exist-123", "left": 1, "right": 0, "press": True})
     s = _wait_run({"error"})
     assert "plugged in" in s["error"] and s["at_home"]
 

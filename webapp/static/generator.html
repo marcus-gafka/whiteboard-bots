@@ -4,40 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trajectory Generator · Whiteboard Bots</title>
-<link rel="stylesheet" href="/static/app.css?v=10">
+<link rel="stylesheet" href="/static/app.css?v=18">
 </head>
 <body>
 <div class="app">
   <aside>
     <h1>Whiteboard Bots</h1>
     <nav class="steps" id="nav"></nav>
-
-    <div class="field">
-      <div id="drop" class="drop" tabindex="0">
-        <strong id="dropName">Drop a .dxf here</strong>
-        or click to browse
-      </div>
+    <div class="controls">
+      <div id="drop" class="drop" tabindex="0"><strong id="dropName">Drop a .dxf here</strong> or click to browse</div>
       <input id="file" type="file" accept=".dxf" hidden>
-    </div>
-    <div class="or">or</div>
-    <label class="field">Sample drawing
-      <select id="sample"><option value="">—</option></select>
-    </label>
-
-    <button id="load" class="primary" disabled>Load drawing</button>
-
-    <div id="error" class="error" hidden></div>
-    <dl id="stats" class="stats" hidden></dl>
-
-    <section class="panel" id="savePanel" hidden>
-      <h2>Save trajectory</h2>
-      <p class="note">Saved in the drawing's own units, so the robot preview can scale it to the drawable area.</p>
-      <label class="field">Name
-        <input id="saveName" type="text" maxlength="80">
+      <label class="field">Sample drawing
+        <select id="sample"><option value="">—</option></select>
       </label>
-      <button id="save" class="primary">Save trajectory</button>
-      <div id="saved" class="ok" hidden></div>
-    </section>
+
+      <button id="load" class="primary" disabled>Load drawing</button>
+
+      <div id="error" class="error" hidden></div>
+      <dl id="stats" class="stats" hidden></dl>
+
+      <section class="panel" id="savePanel" hidden>
+        <div class="row">
+          <input id="saveName" type="text" maxlength="80" aria-label="Trajectory name" title="Trajectory name">
+          <button id="save" class="primary">Save trajectory</button>
+        </div>
+        <div id="saved" class="ok" hidden></div>
+      </section>
+    </div>
   </aside>
 
   <main>
@@ -74,7 +67,7 @@
     <div class="stage" id="stage"><p class="empty">Choose a drawing and press Load drawing.</p></div>
   </main>
 </div>
-<script src="/static/common.js?v=10"></script>
-<script src="/static/generator.js?v=10"></script>
+<script src="/static/common.js?v=18"></script>
+<script src="/static/generator.js?v=18"></script>
 </body>
 </html>

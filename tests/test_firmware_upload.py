@@ -92,7 +92,7 @@ def test_nothing_else_can_use_the_robot_during_an_upload():
     server.RUNNER.start_tasks([lambda: gate.wait(5)])
     try:
         assert client.post("/api/firmware", json={"port": "simulated"}).status_code == 409
-        assert client.post("/api/run/jog", json={"port": "simulated", "dx": 1, "dy": 0}).status_code == 409
+        assert client.post("/api/run/jog", json={"port": "simulated", "left": 1, "right": 0, "press": True}).status_code == 409
     finally:
         gate.set()
         server.RUNNER.wait(5)

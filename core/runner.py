@@ -35,6 +35,8 @@ class RobotRunner:
     # Seconds of slack on top of each move's own duration before declaring
     # the robot unresponsive.
     ACK_MARGIN_S = 5.0
+    # How long a jog keeps the connection open for the next key press.
+    JOG_IDLE_S = 10.0
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -74,6 +76,11 @@ class RobotRunner:
         to leave it still), `cycles` times. Unlike a drawing, this can be
         stopped in the middle of a move."""
         self._launch(self._oscillate, (steps, steps_per_sec, accel, cycles), 2 * cycles, open_comms, meta)
+
+    def start_jog(self, next_move, angles, open_comms, robot_name, meta=None):
+        """Jog from `angles` for as long as it's wanted. next_move(t1, t2) gives
+        the next short move as (command, angles after it), or None to hold still."""
+        self._launch(self._jog, (next_move, angles, robot_name), 0, open_comms, meta)
 
     def start_tasks(self, tasks, meta=None):
         """Call each of `tasks` in order while nothing else can use the robot.
@@ -172,6 +179,22 @@ class RobotRunner:
                 last = i == len(commands) - 1
                 self._position = None if (ends_at_home and last) else (robot_name, *angles[i])
         return True
+
+    def _jog(self, comms, next_move, angles, robot_name):
+        last_move = time.monotonic()
+        while self._may_continue():
+            move = next_move(*angles)
+            if move:
+                command, angles = move
+                comms.send_steps(*command, timeout=command[2] / 1000 + self.ACK_MARGIN_S)
+                with self._lock:
+                    self._position = (robot_name, *angles)
+                last_move = time.monotonic()
+            elif time.monotonic() - last_move > self.JOG_IDLE_S:
+                return True
+            else:
+                time.sleep(0.01)
+        return False
 
     def _oscillate(self, comms, steps, steps_per_sec, accel, cycles):
         # A turn of 0 steps is answered at once, so missing or old firmware shows up before any motion.

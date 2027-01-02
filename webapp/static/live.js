@@ -49,20 +49,28 @@ async function renderRun(status) {
   $("runBox").hidden = !showBox;
   if (showBox) {
     const what = s.meta.kind === "home" ? "Returning home" : s.meta.name;
-    $("runState").textContent = s.state === "done" && s.meta.kind === "home" ? "At home" : s.state;
+    $("runState").textContent = (s.state === "done" && { home: "At home", start: "At the start" }[s.meta.kind]) || s.state;
     $("runCount").textContent = `${what} · ${s.index.toLocaleString()} / ${s.total.toLocaleString()}`;
     $("runBar").style.width = s.total ? `${(100 * s.index / s.total).toFixed(1)}%` : "0";
   }
   if (s?.state === "error") showError(s.error, "runError");
 
   const notHome = s && !s.at_home && !active;
+  const moved = notHome && s.state === "done" && s.meta.kind === "start";      // waiting at a drawing's first point
+  const atStart = moved && s.meta.trajectory === $("trajectory").value;
   $("homeBox").hidden = !notHome;
-  if (notHome) $("homeText").textContent =
+  $("markHome").hidden = moved;
+  if (atStart) $("homeText").textContent = "The pen is at the drawing's first point. Take the cap off, then press Start drawing.";
+  else if (moved) $("homeText").textContent = `The pen is at the first point of “${s.meta.name}”. Choose that drawing again, or return the pen home.`;
+  else if (notHome) $("homeText").textContent =
     `The pen isn't at home (${s.meta.kind === "jog" ? "it was jogged and zero hasn't been set" : `the last run ${s.state === "done" ? "ended at the drawing's last point" : "didn't finish"}`}). ` +
     `A new drawing assumes it starts at home.`;
 
   $("runStart").hidden = active;
-  $("runStart").disabled = notHome || !$("port").value || !$("trajectory").value;
+  $("toStart").hidden = active;
+  const ready = $("port").value && $("trajectory").value;
+  $("toStart").disabled = notHome || !ready;
+  $("runStart").disabled = (notHome && !atStart) || !ready;
   $("runPause").hidden = !active || s.meta.kind === "firmware" || s.state === "connecting" || s.state === "stopping";
   $("runPause").textContent = s?.state === "paused" ? "Resume" : "Pause";
   $("runStop").hidden = !active || s.meta.kind === "firmware";
@@ -74,9 +82,10 @@ async function renderRun(status) {
 
 const { poll, act } = watchRun(renderRun, "runError");
 const portBody = () => ({ port: $("port").value });
-$("runStart").onclick = () => act("/api/run", {
-  trajectory: $("trajectory").value,
-  points: $("points").value ? Number($("points").value) : null, ...portBody() });
+const drawing = () => ({ trajectory: $("trajectory").value, points: $("points").value ? Number($("points").value) : null, ...portBody() });
+$("toStart").onclick = () => act("/api/run/to-start", drawing());
+$("runStart").onclick = () => act("/api/run", drawing());
+$("trajectory").onchange = () => poll();
 $("runPause").onclick = () => act(run?.state === "paused" ? "/api/run/resume" : "/api/run/pause");
 $("runStop").onclick = () => act("/api/run/stop");
 $("runHome").onclick = () => act("/api/run/home", portBody());

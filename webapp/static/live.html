@@ -4,23 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live · Whiteboard Bots</title>
-<link rel="stylesheet" href="/static/app.css?v=10">
+<link rel="stylesheet" href="/static/app.css?v=18">
 </head>
 <body>
 <div class="app">
   <aside>
     <h1>Whiteboard Bots</h1>
     <nav class="steps" id="nav"></nav>
-
-    <label class="field">Trajectory
-      <select id="trajectory"></select>
-    </label>
-    <label class="field">Point count <span class="hint">Leave blank to keep every point (can be 100k+)</span>
-      <input id="points" type="number" min="2" step="1" placeholder="all" value="1000">
-    </label>
-
-    <section class="panel">
-      <h2>Send to robot</h2>
+    <div class="controls">
+      <label class="field">Trajectory
+        <select id="trajectory"></select>
+      </label>
+      <label class="field" title="Leave blank to keep every point (can be 100k+)">Point count
+        <input id="points" type="number" min="2" step="1" placeholder="all" value="1000">
+      </label>
       <label class="field">Port
         <div class="row">
           <select id="port"></select>
@@ -43,12 +40,12 @@
       </div>
 
       <div class="row">
+        <button id="toStart" class="grow" title="Put the cap on first. Moves the pen from home to the drawing's first point, so no line is drawn on the way.">Move to start</button>
         <button id="runStart" class="primary grow">Start drawing</button>
         <button id="runPause" hidden>Pause</button>
         <button id="runStop" hidden>Stop</button>
       </div>
-      <p class="note">Stop and pause take effect after the current move finishes. Make sure the pen is at home before starting.</p>
-    </section>
+    </div>
   </aside>
 
   <main>
@@ -60,7 +57,7 @@
     <div class="stage" id="stage"><p class="empty">Loading…</p></div>
   </main>
 </div>
-<script src="/static/common.js?v=10"></script>
-<script src="/static/live.js?v=10"></script>
+<script src="/static/common.js?v=18"></script>
+<script src="/static/live.js?v=18"></script>
 </body>
 </html>

@@ -4,33 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot Preview · Whiteboard Bots</title>
-<link rel="stylesheet" href="/static/app.css?v=10">
+<link rel="stylesheet" href="/static/app.css?v=18">
 </head>
 <body>
 <div class="app">
   <aside>
     <h1>Whiteboard Bots</h1>
     <nav class="steps" id="nav"></nav>
-
-    <label class="field">Trajectory
+    <div class="controls">
+      <label class="field">Trajectory
+        <div class="row">
+          <select id="trajectory"></select>
+          <button id="deleteTraj" title="Delete this saved trajectory" aria-label="Delete this saved trajectory">✕</button>
+        </div>
+      </label>
       <div class="row">
-        <select id="trajectory"></select>
-        <button id="deleteTraj" title="Delete this saved trajectory" aria-label="Delete this saved trajectory">✕</button>
+        <button id="importBtn" class="grow" title="x, y per line (blank line = new piece), or a trajectory .json">Import points…</button>
+        <input id="importFile" type="file" accept=".txt,.csv,.json,text/plain,application/json" hidden>
       </div>
-    </label>
-    <div class="field">
-      <button id="importBtn" title="x, y per line (blank line = new piece), or a trajectory .json">Import points…</button>
-      <span class="hint">.txt / .csv with x, y per line (a blank line starts a new piece), or a trajectory .json</span>
-      <input id="importFile" type="file" accept=".txt,.csv,.json,text/plain,application/json" hidden>
+      <label class="field" title="Leave blank to keep every point (can be 100k+)">Point count
+        <input id="points" type="number" min="2" step="1" placeholder="all" value="1000">
+      </label>
+
+      <div id="error" class="error" hidden></div>
+      <dl id="stats" class="stats" hidden></dl>
+      <button id="download" hidden>Download steps .txt</button>
+
     </div>
-    <label class="field">Point count <span class="hint">Leave blank to keep every point (can be 100k+)</span>
-      <input id="points" type="number" min="2" step="1" placeholder="all" value="1000">
-    </label>
-
-    <div id="error" class="error" hidden></div>
-    <dl id="stats" class="stats" hidden></dl>
-    <button id="download" hidden>Download steps .txt</button>
-
   </aside>
 
   <main>
@@ -51,13 +51,13 @@
       <button id="play">Play</button>
       <input id="scrub" type="range" min="0" value="0" aria-label="Playback position">
       <select id="speed" title="Playback speed" aria-label="Playback speed">
-        <option value="1">1×</option><option value="5">5×</option>
-        <option value="20" selected>20×</option><option value="100">100×</option>
+        <option value="1">1×</option><option value="3">3×</option>
+        <option value="5" selected>5×</option><option value="10">10×</option>
       </select>
     </div>
   </main>
 </div>
-<script src="/static/common.js?v=10"></script>
-<script src="/static/preview.js?v=10"></script>
+<script src="/static/common.js?v=18"></script>
+<script src="/static/preview.js?v=18"></script>
 </body>
 </html>

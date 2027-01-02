@@ -62,6 +62,16 @@ def test_home_run_clears_position():
     assert r.status()["state"] == "done" and r.position() is None
 
 
+def test_jog_moves_while_wanted_then_disconnects():
+    moves = [((5, 0, 0), (1.0, 0.0)), None, ((0, 5, 0), (1.0, 2.0))]
+    comms, r = FakeComms(), RobotRunner()
+    r.JOG_IDLE_S = 0.05
+    r.start_jog(lambda t1, t2: moves.pop(0) if moves else None, (0.0, 0.0), lambda: comms, "Spooler")
+    r.wait(5)
+    assert r.status()["state"] == "done" and comms.closed
+    assert comms.sent == ["5 0 0", "0 5 0"] and r.position() == ("Spooler", 1.0, 2.0)
+
+
 def test_pause_resume_and_stop():
     comms = FakeComms(delay=0.05)
     r = RobotRunner()
