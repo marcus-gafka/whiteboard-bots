@@ -7,6 +7,7 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from Constants import Constants as c  # noqa: E402
+from robots.Spooler import Spooler
 from webapp import server  # noqa: E402
 
 client = TestClient(server.app)
@@ -43,6 +44,7 @@ def test_pages_served():
     assert client.get("/").url.path == "/setup"
     assert "Trajectory Generator" in client.get("/generator").text
     assert "Set zero here" in client.get("/zero").text
+    assert "Manual mode" in client.get("/manual").text
     assert "Robot Preview" in client.get("/preview").text
     live = client.get("/live").text
     assert "Start drawing" in live
@@ -297,26 +299,87 @@ def _jogged():
 
 def test_jog_keys_turn_one_spool_each(jog):
     # Clockwise winds the left spool in and lets the right one out.
-    for keys, expected in (((1, 0), (-3, 0)), ((-1, 0), (0, 0)), ((0, 1), (0, 3)), ((0, -1), (0, 0))):
+    for keys, expected in (((1, 0), (-6, 0)), ((-1, 0), (0, 0)), ((0, 1), (0, 6)), ((0, -1), (0, 0))):
         assert jog(*keys, press=True).status_code == 200
-        jog(0, 0)                                           # a tap: one move of 0.1 s at 5 RPM
+        jog(0, 0)                                           # a tap: one move of 0.1 s at 10 RPM
         assert _jogged() == pytest.approx(expected)
     s = client.get("/api/run").json()
     assert s["state"] == "running" and s["meta"]["kind"] == "jog" and not s["at_home"]   # connected for the next key
-    jog(1, 1, press=True, speed=0.2)
+    jog(1, 1, press=True, rpm=1)
     jog(0, 0)
     assert _jogged() == pytest.approx((-0.6, 0.6))
     assert client.post("/api/run/mark-home").json()["at_home"]
     assert client.get("/api/run").json()["state"] == "stopped"
     assert jog(2, 0, press=True).status_code == 422
+    assert jog(1, 0, press=True, rpm=0).status_code == 422
+    res = jog(1, 0, press=True, rpm=43)
+    assert res.status_code == 400 and "42.8 RPM" in res.json()["detail"]
+
+
+def test_jog_moves_run_at_the_speed_asked():
+    bot, keys = Spooler(), server.JogKeys()
+    for rpm in (1, 10, 40):                                 # also above the 5 RPM drawing speed
+        keys.hold(0, 1, rpm, True)
+        (_, steps, ms), _ = keys.next_move(bot, 0.0, 0.0)
+        assert abs(steps) / ms * 60000 / bot.STEPS_PER_REV == pytest.approx(rpm, rel=0.02)
 
 
 def test_jog_stops_when_the_page_goes_quiet(jog):
     jog(0, 1, press=True)
     time.sleep(1.0)
     stopped_at = _jogged()
-    assert 12 < stopped_at[1] < 25                          # about 0.6 s at 30 degrees/s
+    assert 24 < stopped_at[1] < 50                          # about 0.6 s at 60 degrees/s
     assert _jogged() == stopped_at
+
+
+def test_manual_mode_then_home(jog):
+    jog(0, -1, press=True, kind="manual")
+    jog(0, 0, kind="manual")
+    assert _jogged() == pytest.approx((0, -6))
+    s = client.get("/api/run").json()
+    assert s["meta"]["kind"] == "manual" and not s["at_home"]
+    assert client.post("/api/run/home", json={"port": "simulated"}).status_code == 200   # ends the jog first
+    assert _wait_run({"done"})["at_home"]
+
+
+@pytest.mark.parametrize("keys", [(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)])
+def test_manual_mode_keeps_the_pen_on_the_board(keys):
+    bot, held, angles = Spooler(), server.JogKeys(), (0.0, 0.0)
+    for _ in range(1500):
+        held.hold(*keys, 10, True)
+        move = held.next_move(bot, *angles, on_board=True)
+        if not move:
+            break
+        angles = move[1]
+        assert bot.off_board(*angles) == 0
+    assert move is None and angles != (0.0, 0.0)            # it got to the edge and stopped
+
+
+def test_manual_mode_can_come_back_onto_the_board():
+    bot, held = Spooler(), server.JogKeys()
+    angles = bot.ik(-4, 5)                                  # an inch past the left edge
+    off = bot.off_board(*angles)
+    assert off == pytest.approx(1)
+    held.hold(1, 1, 10, True)
+    _, angles = held.next_move(bot, *angles, on_board=True) or (None, angles)
+    assert bot.off_board(*angles) <= off
+
+
+def test_home_is_needed_once_after_starting_and_after_the_motors_were_off(monkeypatch):
+    runner = server.RobotRunner()
+    assert not runner.status()["homed"]                     # only assumed
+    runner.mark_home()
+    assert runner.status()["homed"]
+    server.RUNNER.mark_home()
+    monkeypatch.setattr(server.firmware, "build", lambda board: None)
+    monkeypatch.setattr(server.firmware, "upload", lambda board, port: None)
+    client.post("/api/firmware", json={"port": "simulated"})
+    server.RUNNER.wait(5)
+    assert client.get("/api/run").json()["homed"]           # nothing was uploaded
+    client.post("/api/firmware", json={"port": "/dev/ttyFAKE"})
+    server.RUNNER.wait(5)
+    assert not client.get("/api/run").json()["homed"]
+    assert client.post("/api/run/mark-home").json()["homed"]
 
 
 def test_a_held_key_never_starts_a_jog_by_itself(jog):

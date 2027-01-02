@@ -13,7 +13,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 // The menu on every page.
 const PAGES = [["Setup", [["/setup", "Robot setup"], ["/firmware", "Upload firmware"], ["/gearbox", "Gearbox test"], ["/zero", "Set zero"]]],
-               ["Draw", [["/generator", "Trajectory generator"], ["/preview", "Robot preview"], ["/live", "Live"]]]];
+               ["Draw", [["/generator", "Trajectory generator"], ["/preview", "Robot preview"], ["/live", "Live"], ["/manual", "Manual mode"]]]];
 $("nav").innerHTML = PAGES.map(([group, links]) => `<div role="group" class="${group.toLowerCase()}" aria-labelledby="nav${group}"><h2 id="nav${group}">${group}</h2>${
   links.map(([url, name]) => `<a href="${url}"${url === location.pathname ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</div>`).join("");
 
@@ -105,6 +105,7 @@ function watchRun(render, errorId = "error") {
     clearTimeout(timer);
     let run = null;
     try { run = await api("GET", "/api/run"); } catch { /* render shows it */ }
+    if ($("needsHome")) $("needsHome").hidden = !run || run.homed;
     await render(run);
     clearTimeout(timer);
     timer = setTimeout(poll, run && ACTIVE.has(run.state) ? 300 : 2000);
@@ -278,6 +279,27 @@ function makeRobot(g, rg, sw) {
   }
   set(rg.home);
   return { set };
+}
+
+// Shows GET /api/run/position in the stage: the robot, the marker and, under
+// them, an empty trail. Pass the last result back in to move it.
+function drawPosition(picture, { board: b, pose }) {
+  const key = JSON.stringify(b);
+  if (picture?.key !== key) {   // first time, or the robot setup changed
+    const { svg, g, sw } = makeView(boardBounds(b));
+    drawBoard(g, b, sw);
+    const trail = el("polyline", { fill: "none", stroke: "var(--path)", "stroke-width": sw * 1.8,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }, g);
+    const robot = makeRobot(g, b.robot, sw);
+    const marker = el("circle", { r: sw * 4, fill: "var(--accent)" }, g);
+    addHome(svg, b.start, sw);
+    $("stage").replaceChildren(svg);
+    picture = { key, trail, robot, marker };
+  }
+  picture.robot.set(pose);
+  picture.marker.setAttribute("visibility", pose ? "visible" : "hidden");
+  if (pose) { picture.marker.setAttribute("cx", pose[0]); picture.marker.setAttribute("cy", pose[1]); }
+  return picture;
 }
 
 // An app started before an update serves the new pages but can't answer them

@@ -23,21 +23,9 @@ async function showPosition() {
   let view;
   try { view = await api("GET", "/api/run/position"); }
   catch (e) { $("where").textContent = run ? e.message : "The app isn't running"; return; }
-  const { board: b, pose } = view, key = JSON.stringify(b);
-  if (picture?.key !== key) {   // first time, or the robot setup changed
-    const { svg, g, sw } = makeView(boardBounds(b));
-    drawBoard(g, b, sw);
-    const robot = makeRobot(g, b.robot, sw);
-    const marker = el("circle", { r: sw * 4, fill: "var(--accent)" }, g);
-    addHome(svg, b.start, sw);
-    $("stage").replaceChildren(svg);
-    picture = { key, robot, marker };
-  }
-  picture.robot.set(pose);
-  picture.marker.setAttribute("visibility", pose ? "visible" : "hidden");
+  const { pose } = view;
+  picture = drawPosition(picture, view);
   if (!pose) return;
-  picture.marker.setAttribute("cx", pose[0]);
-  picture.marker.setAttribute("cy", pose[1]);
   $("where").textContent = `Marker ${run?.at_home ? "assumed at home" : "last confirmed"}: (${fmtNum(pose[0])}, ${fmtNum(pose[1])}) in from home`;
 }
 
@@ -63,7 +51,7 @@ async function renderRun(status) {
   if (atStart) $("homeText").textContent = "The pen is at the drawing's first point. Take the cap off, then press Start drawing.";
   else if (moved) $("homeText").textContent = `The pen is at the first point of “${s.meta.name}”. Choose that drawing again, or return the pen home.`;
   else if (notHome) $("homeText").textContent =
-    `The pen isn't at home (${s.meta.kind === "jog" ? "it was jogged and zero hasn't been set" : `the last run ${s.state === "done" ? "ended at the drawing's last point" : "didn't finish"}`}). ` +
+    `The pen isn't at home (${s.meta.kind === "manual" ? "it was moved in Manual mode" : s.meta.kind === "jog" ? "it was jogged and zero hasn't been set" : `the last run ${s.state === "done" ? "ended at the drawing's last point" : "didn't finish"}`}). ` +
     `A new drawing assumes it starts at home.`;
 
   $("runStart").hidden = active;

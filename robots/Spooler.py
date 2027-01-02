@@ -63,16 +63,20 @@ class SpoolerSetup:
     def mount_distance(self):
         return self.idler_distance - 2 * MOUNT_INSET
 
+    @property
+    def max_speed(self):
+        """The fastest the Uno can turn a spool, in RPM."""
+        return MAX_STEPS_PER_SEC * 60 / (MOTOR_STEPS_PER_REV * self.microsteps * self.spool_ratio)
+
     def check(self):
         """Raises SetupError for sizes no robot could be built from."""
         for f in fields(self):
             value = getattr(self, f.name)
             if not math.isfinite(value) or ("offset" not in f.name and value <= 0):
                 raise SetupError(f"{f.name.replace('_', ' ').capitalize()} must be more than 0.")
-        max_speed = MAX_STEPS_PER_SEC * 60 / (MOTOR_STEPS_PER_REV * self.microsteps * self.spool_ratio)
-        if self.drawing_speed > max_speed:
+        if self.drawing_speed > self.max_speed:
             raise SetupError(f"Drawing speed is too fast for the Uno: with this spool ratio and microstepping "
-                             f"the limit is {math.floor(max_speed * 10) / 10} RPM.")
+                             f"the limit is {math.floor(self.max_speed * 10) / 10} RPM.")
         if self.spool_pitch >= self.spool_diameter:
             raise SetupError("Spool pitch is the spacing between grooves, so it must be less than the spool diameter.")
         if self.mount_distance <= 0:
@@ -180,6 +184,17 @@ class Spooler(Robot):
                 step *= 0.9 * room / step[1]
             tip = tip + step
         raise ValueError("FK impossible: no pen position matches these cable lengths")
+
+    def off_board(self, theta1_deg, theta2_deg):
+        """How far the pen is past the whiteboard's edge at these motor angles
+        (0 on the board), or infinity where it can't hang."""
+        try:
+            x, y = self.fk(theta1_deg, theta2_deg)["tip"]
+            self.ik(*self.apply_inverse_board_offset(x, y))
+        except ValueError:
+            return math.inf
+        x0, y0, x1, y1 = self.whiteboard
+        return math.hypot(max(x0 - x, 0, x - x1), max(y0 - y, 0, y - y1))
 
     def get_links(self, theta1_deg, theta2_deg):
         pts = self.fk(theta1_deg, theta2_deg)

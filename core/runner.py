@@ -47,6 +47,8 @@ class RobotRunner:
         # (robot_name, theta1, theta2) after the last acknowledged move, or
         # None when the pen is (assumed to be) at home.
         self._position = None
+        # Whether the user has said where home is since the app started.
+        self._homed = False
 
     # ------------------------------------------------------------- queries
     def status(self):
@@ -54,6 +56,7 @@ class RobotRunner:
             s = dict(self._status)
             s["meta"] = dict(s["meta"])
             s["at_home"] = self._position is None
+            s["homed"] = self._homed
             return s
 
     def position(self):
@@ -127,6 +130,12 @@ class RobotRunner:
             if self._status["state"] in ACTIVE_STATES:
                 raise RunnerBusy("Can't change position while the robot is running.")
             self._position = None
+            self._homed = True
+
+    def forget_home(self):
+        """The motors were switched off or turned freely, so home has to be set again."""
+        with self._lock:
+            self._homed = False
 
     def wait(self, timeout=None):
         t = self._thread

@@ -102,10 +102,10 @@ const test = (name, run) => tests.push([name, run]);
 test("every page loads with the menu and no arrows in number boxes", async () => {
   await saveTrajectory();   // Live asks for one when there are none
   for (const [path, name] of [["/setup", "Robot setup"], ["/firmware", "Upload firmware"], ["/gearbox", "Gearbox test"], ["/zero", "Set zero"],
-    ["/generator", "Trajectory generator"], ["/preview", "Robot preview"], ["/live", "Live"]]) {
+    ["/generator", "Trajectory generator"], ["/preview", "Robot preview"], ["/live", "Live"], ["/manual", "Manual mode"]]) {
     await open(path);
     equal(await page(`return [...document.querySelectorAll("#nav a")].map(a => a.getAttribute("href"))`),
-      ["/setup", "/firmware", "/gearbox", "/zero", "/generator", "/preview", "/live"], path);
+      ["/setup", "/firmware", "/gearbox", "/zero", "/generator", "/preview", "/live", "/manual"], path);
     ok(await page(`return [...document.querySelectorAll("#nav a")].every(a => a.scrollWidth <= a.clientWidth)`), `${path}: a menu name is cut off`);
     equal(await page(`return [...document.querySelectorAll("#nav [aria-current]")].map(a => a.textContent)`), [name], path);
     ok(await page(`return [...document.querySelectorAll("input[type=number]")].every(i => getComputedStyle(i).appearance === "textfield")`), `${path} has arrows`);
@@ -116,7 +116,7 @@ test("the menu stays in the same place on every page", async () => {
   await saveTrajectory();
   const place = () => page(`const r = $("nav").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]`);
   let first;
-  for (const path of ["/setup", "/firmware", "/gearbox", "/zero", "/generator", "/preview", "/live"]) {
+  for (const path of ["/setup", "/firmware", "/gearbox", "/zero", "/generator", "/preview", "/live", "/manual"]) {
     await open(path);
     first ??= await place();
     await page(`for (const e of document.querySelectorAll("aside, .controls")) e.scrollTop = 9999;`);
@@ -139,9 +139,10 @@ test("nothing in the sidebar needs scrolling", async () => {
     await wait(`!$("error").hidden`);
     await still();
     await fits("setup with an error");
-    for (const path of ["/firmware", "/gearbox", "/zero"]) {
+    for (const path of ["/firmware", "/gearbox", "/zero", "/manual"]) {
       await open(path, `$("port").options.length`);
       await page(`showError("Something went wrong with the robot, and this message is long enough to need two lines.")`);
+      await page(`if ($("needsHome")) $("needsHome").hidden = false`);
       await fits(path);
     }
     await loadSample("wpi_seal.dxf");
@@ -160,6 +161,7 @@ test("nothing in the sidebar needs scrolling", async () => {
     await page(`await renderRun({ state: "error", error: "No reply from the robot, so the run was stopped. Check the cable and the motor supply.",
       index: 5, total: 40, at_home: false, meta: { kind: "draw", name: "A trajectory with a long name" } });`);
     ok(await page(`return !$("homeBox").hidden && !$("runError").hidden && !$("runBox").hidden`), "live boxes");
+    await page(`$("needsHome").hidden = false`);
     await fits("live");
   } finally { await send("Emulation.clearDeviceMetricsOverride"); }
 });
@@ -492,6 +494,58 @@ test("zero: hold keys or buttons to turn the spools, then set zero", async () =>
   await page(`$("setZero").click()`);
   await wait(`$("state").textContent.startsWith("Zero is set")`);
   ok(await page(`return (await api("GET", "/api/run")).at_home`), "not at home");
+});
+test("manual mode: the keys move the pen and the picture draws its line", async () => {
+  await open("/manual", `picture && !document.querySelector(".jog button").disabled`);
+  await usePort();
+  ok(await page(`return $("needsHome").hidden && $("home").disabled`), "at home already");
+  const key = (type, key) => send("Input.dispatchKeyEvent", { type, key });
+  await key("keyDown", "ArrowLeft");
+  await wait(`line.length > 5`);
+  await key("keyUp", "ArrowLeft");
+  await sleep(400);
+  const [pen, end, points] = await page(`return [["cx", "cy"].map(a => Number(picture.marker.getAttribute(a))), line.at(-1),
+    picture.trail.getAttribute("points").split(" ").length]`);
+  ok(pen[0] > 0.3 && pen[1] > 0.1 && near(pen, end) && points > 5, `pen ${pen}, line to ${end}, ${points} points`);
+  await page(`$("clear").click()`);
+  equal(await page(`return line.length`), 1);
+  await wait(`!$("home").disabled`);
+  await page(`$("home").click()`);
+  await wait(`last.at_home && last.meta.kind === "home" && $("home").disabled && line.at(-1).every(v => Math.abs(v) < 0.001)`, 15000);
+});
+test("manual mode: the jog speed is typed in, and a bad one is explained", async () => {
+  await open("/manual", `picture && !document.querySelector(".jog button").disabled`);
+  await usePort();
+  equal(await page(`return $("speed").value`), "10");
+  const tap = async (key) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key }); };
+  for (const [value, message] of [["", "more than 0"], ["abc", "more than 0"], ["100", "42.8 RPM"]]) {
+    await page(`$("speed").value = "${value}"`);
+    await tap("ArrowLeft");
+    await wait(`$("error").textContent.includes("${message}")`);
+  }
+  await page(`$("speed").value = "2"; $("speed").focus();`);
+  await tap("ArrowLeft");   // moves the cursor, not the robot
+  await sleep(300);
+  ok(await page(`return last.at_home`), "typing moved the robot");
+  await tap("Enter");
+  await tap("ArrowLeft");
+  await wait(`!last.at_home && $("error").hidden`);
+});
+test("pages that need home say so until zero is set", async () => {
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `const realFetch = window.fetch;
+    window.fetch = async (url, ...rest) => { const r = await realFetch(url, ...rest);
+      return url === "/api/run" ? new Response(JSON.stringify({ ...await r.json(), homed: false })) : r; };` });
+  try {
+    for (const path of ["/live", "/manual"]) {
+      await open(path);
+      await wait(`!$("needsHome").hidden`);
+      ok((await text("needsHome")).includes("Requires homing"), path);
+    }
+  } finally { await send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
+  for (const path of ["/live", "/manual"]) {
+    await open(path, `picture`);
+    ok(await page(`return $("needsHome").hidden`), `${path} still asks after zero was set`);
+  }
 });
 test("gearbox: both motors run and stop, and too fast is explained", async () => {
   await open("/gearbox", `$("fromSetup").textContent && !$("start").disabled`);

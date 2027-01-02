@@ -524,6 +524,7 @@ def run_stop():
 def run_home(req: PortRequest):
     """Move from the last recorded position straight back to home. The pen
     can't lift, so this draws a line on the board."""
+    _end_jog()
     pos = RUNNER.position()
     if pos is None:
         raise HTTPException(400, "The pen is already at home.")
@@ -541,8 +542,9 @@ class JogRequest(PortRequest):
     clockwise, -1 counterclockwise, 0 still."""
     left: int = Field(ge=-1, le=1)
     right: int = Field(ge=-1, le=1)
-    speed: float = Field(1.0, gt=0, le=1)  # fraction of the drawing speed
+    rpm: float = Field(10, gt=0)  # speed of the spool
     press: bool = False  # a key just went down, rather than still being held
+    kind: Literal["jog", "manual"] = "jog"  # to find zero, or to draw by hand from a known zero
 
 
 class JogKeys:
@@ -561,60 +563,74 @@ class JogKeys:
             self._held = self._tap = None
             self._until = 0.0
 
-    def hold(self, left, right, speed, press):
+    def hold(self, left, right, rpm, press):
         with self._lock:
-            self._held = (left, right, speed) if left or right else None
+            self._held = (left, right, rpm) if left or right else None
             self._until = time.monotonic() + self.HELD_S
             if press:
                 self._tap = self._held  # even the quickest tap makes one move
 
-    def next_move(self, bot, t1, t2):
-        """(command, angles after it), or None when no key is down."""
+    def next_move(self, bot, t1, t2, on_board=False):
+        """(command, angles after it), or None when no key is down. on_board:
+        a spool that would take the pen off the whiteboard holds still."""
         with self._lock:
             held = self._tap or (self._held if time.monotonic() < self._until else None)
             self._tap = None
         if not held:
             return None
-        left, right, speed = held
-        turn = speed * bot.MAX_RPM * 360 / 60 * self.MOVE_S
+        left, right, rpm = held
+        turn = rpm * 360 / 60 * self.MOVE_S
         # String leaves each spool's outer side, so clockwise winds the left one in and lets the right one out.
         n1, n2 = t1 - left * turn, t2 + right * turn
-        steps1, steps2, interval = bot.calc_steps(t1, t2, n1, n2)
-        return (steps1, steps2, max(interval, round(self.MOVE_S * 1000))), (n1, n2)
+        if on_board:
+            now = bot.off_board(t1, t2)   # already off it: only moves that bring it back
+            n1, n2 = next(((a, b) for a, b in ((n1, n2), (n1, t2), (t1, n2))
+                           if (a, b) != (t1, t2) and (not (off := bot.off_board(a, b)) or off < now)), (t1, t2))
+            if (n1, n2) == (t1, t2):
+                return None
+        steps1, steps2, _ = bot.calc_steps(t1, t2, n1, n2)
+        return (steps1, steps2, round(self.MOVE_S * 1000)), (n1, n2)
 
 
 JOG_KEYS = JogKeys()
 
 
 def _jogging(run):
-    return run["state"] in ACTIVE_STATES and run["meta"].get("kind") == "jog"
+    return run["state"] in ACTIVE_STATES and run["meta"].get("kind") in ("jog", "manual")
+
+
+def _end_jog():
+    """Closes a jog that is still connected, waiting for another key."""
+    if _jogging(RUNNER.status()):
+        JOG_KEYS.clear()
+        RUNNER.stop()
+        RUNNER.wait(5)
 
 
 @app.post("/api/run/jog")
 def run_jog(req: JogRequest):
-    """Turn the Spooler's spools while keys are held, to bring the marker to
-    zero. The first press connects; the connection then stays open for a while."""
+    """Turn the Spooler's spools while keys are held. The first press connects; the connection then stays open for a while."""
+    limit = robot_setup.load(SETUP_FILE).max_speed
+    if req.rpm > limit:
+        raise HTTPException(400, f"Jog speed is too fast for the Uno: the limit is {math.floor(limit * 10) / 10} RPM.")
     run = RUNNER.status()
-    if _jogging(run) and run["meta"]["port"] == req.port:
-        JOG_KEYS.hold(req.left, req.right, req.speed, req.press)
+    if _jogging(run) and (run["meta"]["port"], run["meta"]["kind"]) == (req.port, req.kind):
+        JOG_KEYS.hold(req.left, req.right, req.rpm, req.press)
     elif req.press:  # a key that is only still held never starts a new jog, e.g. after an error
         bot = _robot(Spooler.name)
         robot_name, *angles = RUNNER.position() or (bot.name, *bot.ik(*bot.START_XY))
         if robot_name != bot.name:
             raise HTTPException(409, f"The {robot_name} isn't at home. Return it home on the Live page before jogging the Spooler.")
-        RUNNER.start_jog(lambda t1, t2: JOG_KEYS.next_move(bot, t1, t2), angles, _open_comms(req.port), bot.name,
-                         {"kind": "jog", "name": "Jog", "robot": bot.name, "port": req.port})
+        RUNNER.start_jog(lambda t1, t2: JOG_KEYS.next_move(bot, t1, t2, on_board=req.kind == "manual"), angles, _open_comms(req.port), bot.name,
+                         {"kind": req.kind, "name": "Manual mode" if req.kind == "manual" else "Jog", "robot": bot.name, "port": req.port})
         JOG_KEYS.clear()
-        JOG_KEYS.hold(req.left, req.right, req.speed, True)
+        JOG_KEYS.hold(req.left, req.right, req.rpm, True)
     return RUNNER.status()
 
 
 @app.post("/api/run/mark-home")
 def run_mark_home():
-    if _jogging(RUNNER.status()):  # still connected, waiting for another key
-        JOG_KEYS.clear()
-        RUNNER.stop()
-        RUNNER.wait(5)
+    _end_jog()
     RUNNER.mark_home()
     return RUNNER.status()
 
@@ -634,6 +650,8 @@ def gearbox_start(req: GearboxRequest):
     both = [steps if req.motors in (motor, "both") else 0 for motor in ("1", "2")]
     RUNNER.start_oscillation(both, speed, accel, req.cycles, _open_comms(req.port, read_timeout=0.1),
                              {"kind": "gearbox", "name": "Gearbox test", "robot": Spooler.name, "port": req.port})
+    if req.port != SIMULATED_PORT:
+        RUNNER.forget_home()
     return RUNNER.status()
 
 
@@ -648,6 +666,8 @@ def firmware_start(req: FirmwareRequest):
     if req.port != SIMULATED_PORT:
         tasks.append(lambda: firmware.upload(req.board, req.port))
     RUNNER.start_tasks(tasks, {"kind": "firmware", "name": "Upload firmware", "robot": Spooler.name, "port": req.port})
+    if req.port != SIMULATED_PORT:
+        RUNNER.forget_home()
     return RUNNER.status()
 
 
@@ -673,6 +693,11 @@ def preview_page():
 @app.get("/live")
 def live_page():
     return FileResponse(os.path.join(STATIC_DIR, "live.html"))
+
+
+@app.get("/manual")
+def manual_page():
+    return FileResponse(os.path.join(STATIC_DIR, "manual.html"))
 
 
 @app.get("/setup")

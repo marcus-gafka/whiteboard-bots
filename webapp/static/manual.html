@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual mode · Whiteboard Bots</title>
+<link rel="stylesheet" href="/static/app.css?v=20">
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>Whiteboard Bots</h1>
+    <nav class="steps" id="nav"></nav>
+    <div class="controls">
+      <a id="needsHome" class="needs-home" href="/zero" hidden>⚠ Requires homing <span>Set zero →</span></a>
+      <div class="setup">
+        <label class="field">Port
+          <div class="row">
+            <select id="port"></select>
+            <button id="refreshPorts" title="Rescan serial ports" aria-label="Rescan serial ports">↻</button>
+          </div>
+        </label>
+        <div id="jog" data-kind="manual"></div>
+        <div id="error" class="error" hidden></div>
+        <div class="row">
+          <button id="home" class="grow" title="Moves straight back to home. The pen can't lift, so this draws a line." disabled>Return pen home</button>
+          <button id="clear" class="grow" title="Clears the line on this picture only">Clear line</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="legend">
+      <span class="lg-path">Drawn</span>
+      <span class="lg-robot">Cables, spools and idlers</span>
+      <span class="lg-home">★ Home</span>
+      <span class="lg-home" id="where"></span>
+    </div>
+    <div class="stage" id="stage"><p class="empty">Loading…</p></div>
+  </main>
+</div>
+<script src="/static/common.js?v=20"></script>
+<script src="/static/jog.js?v=20"></script>
+<script src="/static/manual.js?v=20"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Set zero · Whiteboard Bots</title>
-<link rel="stylesheet" href="/static/app.css?v=18">
+<link rel="stylesheet" href="/static/app.css?v=20">
 </head>
 <body>
 <div class="app">
@@ -21,19 +21,7 @@
             <button id="refreshPorts" title="Rescan serial ports" aria-label="Rescan serial ports">↻</button>
           </div>
         </label>
-        <label class="field">Jog speed
-          <select id="speed" title="Fast is the drawing speed from Robot setup"><option value="1">Fast</option><option value="0.2">Slow</option></select>
-        </label>
-        <div class="jog" title="Hold to turn, seen from the front">
-          <div role="group" aria-label="Left spool"><span>Left spool</span>
-            <button data-key="a" aria-label="Left spool counterclockwise (A)" title="Lets string out">↺ A</button>
-            <button data-key="d" aria-label="Left spool clockwise (D)" title="Winds string in">↻ D</button>
-          </div>
-          <div role="group" aria-label="Right spool"><span>Right spool</span>
-            <button data-key="arrowleft" aria-label="Right spool counterclockwise (left arrow)" title="Winds string in">↺ ←</button>
-            <button data-key="arrowright" aria-label="Right spool clockwise (right arrow)" title="Lets string out">↻ →</button>
-          </div>
-        </div>
+        <div id="jog" data-kind="jog"></div>
         <div id="state" class="ok">Loading…</div>
         <div id="error" class="error" hidden></div>
         <button id="setZero" class="primary" disabled>Set zero here</button>
@@ -49,7 +37,8 @@
     <div class="stage" id="stage"><p class="empty">Loading…</p></div>
   </main>
 </div>
-<script src="/static/common.js?v=18"></script>
-<script src="/static/zero.js?v=18"></script>
+<script src="/static/common.js?v=20"></script>
+<script src="/static/jog.js?v=20"></script>
+<script src="/static/zero.js?v=20"></script>
 </body>
 </html>

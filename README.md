@@ -28,7 +28,7 @@ To run it from a terminal and a browser tab instead (http://127.0.0.1:8000):
 
 The app opens on
 **Robot setup**. Its pages are in two groups: **Setup** (Robot setup, Upload firmware, Gearbox test, Set zero) and
-**Draw**, with one page per step:
+**Draw**:
 
 **Trajectory generator** (`/generator`): upload a DXF (or pick a sample from `.DXFS/`) and press
 **Load drawing**. Ordering happens in the DXF's own units, with no robot chosen yet, so one
@@ -57,8 +57,15 @@ linkage are interpolated within each move, so playback is smooth at any speed an
 slider scrubs by time) and download the commands as a tab-separated `.txt`. ✕ deletes the
 selected saved trajectory. Nothing is sent to a robot from this page.
 
-**Live** (`/live`): the only place a trajectory is sent to the robot (below). The
+**Live** (`/live`): where a saved trajectory is sent to the robot (below). The
 picture shows the marker where the last move the robot confirmed left it.
+
+**Manual mode** (`/manual`): draw by hand with the same keys as **Set zero** (below). The picture shows the pen
+and the line it has drawn since the page opened; **Clear line** clears the picture only. A spool stops turning
+if it would take the pen off the whiteboard.
+
+Live and Manual mode show **Requires homing** until zero is set for the first time after the app starts, and
+again after a gearbox test or firmware upload. It's a reminder: it doesn't stop you.
 
 ### Sending to the robot (USB serial)
 
@@ -119,7 +126,7 @@ The **Set zero** page (`/zero`) shows where zero is: the drawing origin, which i
 Turn the spools to bring the marker there, like an Etch A Sketch: hold **A** / **D** for the left spool and
 **←** / **→** for the right one (or hold the buttons), then press **Set zero here**, which does the same as
 **It's at home** on the Live page. A and ← turn counterclockwise, D and → clockwise, seen from the front, so
-D and ← wind string in. Fast is the drawing speed; Slow is a fifth of it. The spools stop when you let go, or
+D and ← wind string in. **Jog speed** is the spool's RPM: 10 to start with, and lower is better for small moves. The spools stop when you let go, or
 within a second if the page stops responding. The app stays connected for 10 s after the last key.
 After a jog, drawing is blocked until zero is set.
 On Linux and macOS the port is set so that reconnecting doesn't reset the board, because a reset
