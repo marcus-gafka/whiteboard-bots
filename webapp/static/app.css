@@ -118,7 +118,7 @@ nav.steps a[aria-current=page] { color: var(--accent); background: var(--accent-
 .setup { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
 .setup .line { display: grid; grid-template-columns: 1fr 134px 38px; align-items: center; gap: 6px; }
 .setup .line > span:first-child { white-space: nowrap; }
-#full { margin-left: 4px; padding: 2px 8px; font-size: 12px; background: var(--auto-bg); border-color: var(--auto); color: var(--auto); }
+.setup .preset { margin-left: 4px; padding: 2px 8px; font-size: 12px; background: var(--auto-bg); border-color: var(--auto); color: var(--auto); }
 .setup .value { display: flex; align-items: center; white-space: pre; }
 .setup input, .setup select { width: 100%; min-width: 0; }
 .setup .value input { flex: 1; padding: 7px 6px; }
@@ -126,7 +126,7 @@ nav.steps a[aria-current=page] { color: var(--accent); background: var(--accent-
 .setup input.auto { grid-column: 2 / -1; background: var(--auto-bg); border-color: var(--auto); color: var(--auto); }
 .setup h2 { font-size: 13px; margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
 .setup hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
-@media (min-width: 761px) { .setup-page { grid-template-columns: 380px 1fr; } }
+@media (min-width: 761px) { .setup-page { grid-template-columns: 404px 1fr; } }
 .drag-area { cursor: crosshair; touch-action: none; }
 .jog { display: grid; grid-template-columns: repeat(3, 52px); gap: 6px; justify-content: center; }
 .jog button { height: 40px; font-size: 18px; }

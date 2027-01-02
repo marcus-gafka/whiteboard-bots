@@ -148,6 +148,15 @@ test("setup: Full uses the whole whiteboard", async () => {
   equal(await area(), [0, 0, 36, 24]);
   await wait(`picture.view.board.width === 36 && $("error").hidden`);
 });
+test("setup: Mount puts the robot at the default spot from the top-left corner", async () => {
+  await open("/setup", SETUP_READY);
+  await type("board_width", 48);
+  await type("board_height", 30.5);
+  await type("idler_offset_x", -3);
+  await page(`$("mount").click()`);
+  await wait(`form.elements.idler_offset_y.value === "31.5" && $("idlerDistance").value === "50.000 in" && $("error").hidden`);
+  equal(await boxes("idler_offset_x", "idler_offset_y", "board_width", "board_height"), [-1, 31.5, 48, 30.5]);
+});
 test("setup: dragging sets the drawable area, inside the board", async () => {
   await open("/setup", SETUP_READY);
   await drag([5, 4], [20, 16]);

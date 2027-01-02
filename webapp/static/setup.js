@@ -171,6 +171,17 @@ $("full").onclick = () => {
   box("draw_offset_x").value = box("draw_offset_y").value = 0;
   check();
 };
+// The default robot position, kept relative to the whiteboard's top-left corner.
+$("mount").onclick = async () => {
+  try {
+    const { setup: d } = await api("GET", "/api/setup/defaults");
+    const height = values().board_height;
+    if (Number.isNaN(height)) return showError("Every box needs a number.");
+    form.elements.idler_offset_x.value = d.idler_offset_x;
+    form.elements.idler_offset_y.value = Number((height + d.idler_offset_y - d.board_height).toFixed(3));
+    check();
+  } catch (e) { showError(e.message); }
+};
 $("defaults").onclick = async () => {
   try { fill((await api("GET", "/api/setup/defaults")).setup); check(); }
   catch (e) { showError(e.message); }

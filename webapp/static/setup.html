@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot setup · Whiteboard Bots</title>
-<link rel="stylesheet" href="/static/app.css?v=9">
+<link rel="stylesheet" href="/static/app.css?v=10">
 </head>
 <body>
 <div class="app setup-page">
@@ -15,13 +15,13 @@
       <div class="line" title="Width and height"><span>Whiteboard size</span>
         <span class="value">(<input name="board_width" aria-label="Whiteboard size x" type="text" inputmode="decimal" autocomplete="off">, <input name="board_height" aria-label="Whiteboard size y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
       </div>
-      <div class="line" title="Width and height"><span>Drawable size <button id="full" type="button" title="Use the whole whiteboard: same size, Board → Drawing (0, 0)">Full</button></span>
+      <div class="line" title="Width and height"><span>Drawable size <button id="full" class="preset" type="button" title="Use the whole whiteboard: same size, Board → Drawing (0, 0)">Full</button></span>
         <span class="value">(<input name="draw_width" aria-label="Drawable size x" type="text" inputmode="decimal" autocomplete="off">, <input name="draw_height" aria-label="Drawable size y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
       </div>
       <div class="line" title="Drawable area's bottom-left corner"><span>Board → Drawing</span>
         <span class="value">(<input name="draw_offset_x" aria-label="Board → Drawing x" type="text" inputmode="decimal" autocomplete="off">, <input name="draw_offset_y" aria-label="Board → Drawing y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
       </div>
-      <div class="line" title="Centre of the top-left idler"><span>Board → Robot</span>
+      <div class="line" title="Centre of the top-left idler"><span>Board → Robot <button id="mount" class="preset" type="button" title="Put the robot where the defaults have it, measured from the whiteboard's top-left corner">Mount</button></span>
         <span class="value">(<input name="idler_offset_x" aria-label="Board → Robot x" type="text" inputmode="decimal" autocomplete="off">, <input name="idler_offset_y" aria-label="Board → Robot y" type="text" inputmode="decimal" autocomplete="off">)</span><span class="unit">in</span>
       </div>
       <label class="line" title="Calculated: whiteboard width − 2 × Board → Robot x"><span>Idler distance =</span> <input id="idlerDistance" class="auto" type="text" readonly tabindex="-1"></label>
@@ -64,7 +64,7 @@
     <div class="stage drag-area" id="stage"><p class="empty">Loading…</p></div>
   </main>
 </div>
-<script src="/static/common.js?v=9"></script>
-<script src="/static/setup.js?v=9"></script>
+<script src="/static/common.js?v=10"></script>
+<script src="/static/setup.js?v=10"></script>
 </body>
 </html>

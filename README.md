@@ -88,6 +88,8 @@ test pages use.
 - **Board → Robot** goes to the centre of the top-left idler and **Board → Drawing** to the
   drawing origin, both from the whiteboard's bottom-left corner. The right side mirrors the left.
 - **Full** makes the drawable area the whole whiteboard, with Board → Drawing at (0, 0).
+- **Mount** puts the robot where the defaults have it relative to the whiteboard's top-left
+  corner: the left idler 1 in left of it and 1 in above. Press it again if you change the height.
 - In the picture, the marker and its strings follow the mouse over the board (the robot doesn't
   move). Drag a rectangle to make it the drawable area; hold **Shift** to keep it symmetric
   about the middle of the board. Press **Save** to keep it.
